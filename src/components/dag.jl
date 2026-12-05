@@ -1,49 +1,42 @@
 """
     DAG <: ComponentModel
 
-A component for a Directed Acyclic Graph (DAG) structure, also known as a
-unilateral autoregressive model. This model is useful for capturing causal or
-directional dependencies between spatial or other units, such as in river networks
-or epidemiological models.
-
-# Version
-v1.0.0
+Directed Acyclic Graph (DAG) unilateral autoregressive component model for directional
+spatial or network dependencies (e.g., river networks or directed contact graphs).
 
 # Mathematical Summary
-The DAG model defines a recursive relationship for the latent field \$\\phi\$:
+The DAG model defines a structural recursive relationship for the latent field \$\\phi\$:
 \$\\phi_i = \\rho \\sum_{j \\in pa(i)} W_{ij} \\phi_j + \\epsilon_i\$
-where \$pa(i)\$ are the parents of node \$i\$, \$W\$ is an adjacency matrix representing
-the directed graph, \$\\rho\$ is a dependence parameter, and \$\\epsilon_i\$ are
-independent innovations, \$\\epsilon_i \\sim N(0, \\sigma^2)\$.
+where \$pa(i)\$ denotes the parent set of node \$i\$, \$W\$ is the directed adjacency matrix,
+\$\\rho\$ is the autoregressive parameter, and \$\\epsilon_i \\sim \\mathcal{N}(0, \\sigma^2)\$
+are independent Gaussian innovations.
 
-This can be written in matrix form as \$(I - \\rho W)\\phi = \\epsilon\$. The corresponding
-precision matrix is \$Q = (I - \\rho W)^T (I - \\rho W) / \\sigma^2\$.
+In matrix form, \$(I - \\rho W)\\phi = \\epsilon\$, yielding the joint precision matrix:
+\$Q = \\sigma^{-2} (I - \\rho W)^T (I - \\rho W)\$.
 
 # Computational Methods
-- `:forward_substitution` (Default, AD-safe): If `W` is strictly triangular (representing a
-  valid topological ordering), the latent field can be sampled efficiently using
-  forward substitution. This is the recommended, AD-safe method.
-- `:precision` (Didactic, AD-safe): Explicitly constructs the dense precision matrix \$Q\$ and
-  samples the field from the corresponding `MvNormal`. This is less efficient but
-  conceptually clear and also AD-safe.
+- `:forward_substitution` (default): Solves the triangular system \$(I - \\rho W)\\phi = \\epsilon\$
+  via forward substitution along the topological ordering of `W`.
+- `:precision`: Constructs the precision matrix \$Q = (I - \\rho W)^T (I - \\rho W)\$ and
+  evaluates the non-centered Cholesky back-solve.
 
 # Inputs
 - **Required**:
   - A spatial index variable (e.g., `s_idx`).
-  - An adjacency matrix `W` passed as a keyword argument to `@tbm`.
+  - A directed adjacency matrix `W` passed as a keyword argument to `@tbm`.
 - **Optional (in `random()` call)**:
   - `rho`: `UnivariateDistribution`, prior for the autoregressive parameter. Default:
     `Normal(0, 0.5)`.
-  - `sigma`: `UnivariateDistribution`, prior for the standard deviation of the innovations.
+  - `sigma`: `UnivariateDistribution`, prior for the innovation standard deviation.
     Default: `Exponential(1.0)`.
   - `method`: `Symbol`, computational method (`:forward_substitution` or `:precision`).
     Default: `:forward_substitution`.
 
 # Outputs (Parameter Names)
-- `rho_<key>`: The autoregressive parameter.
-- `sigma_<key>`: The standard deviation of the innovations.
-- `innovations_<key>`: The standard normal innovations for the latent field.
-- `latent_<key>`: The reconstructed latent DAG effect.
+- `rho_<key>`: Autoregressive dependence parameter.
+- `sigma_<key>`: Standard deviation of the innovations.
+- `innovations_<key>`: Standard normal innovations for the latent field.
+- `latent_<key>`: Reconstructed latent DAG effect.
 
 # Key References
 - Cressie, N. (1993). *Statistics for Spatial Data*. Wiley.

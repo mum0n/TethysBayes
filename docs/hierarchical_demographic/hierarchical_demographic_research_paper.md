@@ -1,20 +1,20 @@
 ---
 title: "Class-Expanded Demographic Factorial Modeling, Multi-Species Householder Ordination, and Stage-Structured Ontogenetic Migration in Marine Ecosystems"
-subtitle: "Methodological Foundations, Mathematical Architecture, Comparative Utility with Conditional Poststratification, Resolved Bottlenecks, and Unresolved Frontiers in TethysBayes (Approach B)"
+subtitle: "Methodological Foundations, Mathematical Architecture, Comparative Analysis with Conditional Poststratification, Resolved Bottlenecks, and Open Frontiers in TethysBayes (Approach B)"
 author: "TethysBayes Demographic & Hierarchical Workflow Group"
 date: "2026-08-27"
 format:
   html:
     toc: true
     toc-depth: 4
-    number-sections: true
+    number-sections: false
     code-fold: show
     code-summary: "Show Julia Code"
     theme: cosmo
     highlight-style: github
   pdf:
     toc: true
-    number-sections: true
+    number-sections: false
     latex-engine: lualatex
 bibliography: ../references.bib
 csl: ../chicago-author-date.csl
@@ -22,72 +22,71 @@ csl: ../chicago-author-date.csl
 
 # Abstract & Executive Summary
 
-Marine demographic modeling faces a fundamental dilemma: population dynamics are
-intrinsically stage-structured, sexually dimorphic, and geographically segregated across
-ontogenetic life history transitions, yet survey observations are subject to severe
-sampling sparsity, variable swept areas, and complex multi-species biotic interactions.
-Traditional fisheries stock assessment models collapse these dynamics into aggregate
-unstratified biomass indices or rely on monolithic joint likelihoods that suffer from
-computational intractability and catastrophic feedback contamination.
+Marine demographic modeling confronts a structural problem: population dynamics are
+stage-structured, sexually dimorphic, and geographically segregated across ontogenetic
+life history transitions, whereas survey observations exhibit sampling sparsity, variable
+swept areas, and multi-species biotic interactions. Standard fisheries stock assessment
+models frequently aggregate these dynamics into unstratified biomass indices or rely on
+monolithic joint likelihoods that incur high computational cost and feedback contamination
+between biological and physical sub-models.
 
-In this paper, we develop the theoretical foundations, mathematical architecture,
-computational implementation, and ecological utility of the **Class-Expanded Demographic
-Factorial and Hurdle Workflow (Approach B)** implemented within the **Bayesian Spatio-Temporal
-Models (`TethysBayes`)** ecosystem. Unlike the conditional decomposition pipeline (Approach A),
-which models aggregate abundance and subsequently poststratifies biological sub-samples,
-Approach B directly expands every survey tow into $C$ demographic categories (functional
-life stages: *Immature Juveniles*, *Adolescent Males*, *Mature Females*, and *Commercial
-Males*; or fine-scale size-sex-maturity bins).
+This paper presents the theoretical foundations, mathematical architecture, computational
+implementation, and ecological applications of the **Class-Expanded Demographic Factorial
+and Hurdle Workflow (Approach B)** implemented within the **Bayesian Spatio-Temporal Models
+(`TethysBayes`)** package. Unlike the conditional decomposition pipeline (Approach A), which
+models aggregate abundance and subsequently poststratifies biological sub-samples,
+Approach B expands each survey tow into $C$ demographic categories (functional life stages:
+*Immature Juveniles*, *Adolescent Males*, *Mature Females*, and *Commercial Males*; or
+fine-scale size-sex-maturity bins).
 
-Our framework advances several methodological innovations:
-1. **Physical & Oceanographic Errors-in-Variables (EIV)**: Continuous bathymetric derivatives
-   (slope, aspect, curvature, BPI) from Random Fourier Feature Gaussian processes (Tier 1),
-   benthic sediment grain size (Tier 2), and bottom temperatures (Tier 3) are propagated as
-   latent cut-posteriors without feedback contamination.
-2. **Multi-Species Community Ordination via Householder Reflection Transformations (`eigen()`
-   in TethysBayes)**: Trawl catch matrices across $K_{\text{spp}} = 30$ co-occurring species are
-   Hellinger-transformed and decomposed into orthonormal loadings matrices parameterized
-   bijectively through sequential Householder reflections ($U = \prod (I - 2 v_i v_i^\top /
-   \|v_i\|^2)$), extracting orthogonal community gradients (PC1, PC2) that capture groundfish
-   predator and benthic competitor pressure.
-3. **Stage-Structured Encounter & Positive Catch Hurdle Fields**: Separate Bernoulli BYM2
-   $\otimes$ AR1 GMRFs estimate stage-specific Habitat Suitability Indices ($\text{HSI}_c(\mathbf{s}, t)$),
-   which condition downstream Gamma density fields with log-effort offsets.
-4. **Ontogenetic Dispersal & Directed Markov Advection**: Stage-specific advection operators
-   $\mathbf{v}_c(\mathbf{s}) = \gamma_c \nabla \text{HSI}_c(\mathbf{s}) + \mathbf{u}_{\text{ocean}}(\mathbf{s})$
-   drive discrete Centroidal Voronoi Tessellation (CVT) transition probability kernels
-   $\mathbf{\Gamma}_c$, simulating stage-dependent migration trajectories from coastal
-   nurseries to deep bathymetric troughs.
-5. **Zero-Copy Out-of-Core DuckDB GIS Analytics**: Integrated demographic predictions are
-   persisted in columnar tables, enabling instantaneous SQL discovery of Essential Fish
-   Habitats (EFH) and spawning sanctuaries.
+Key methodological components of this framework include:
+- **Physical & Oceanographic Errors-in-Variables (EIV)**: Continuous bathymetric derivatives
+  (slope, aspect, curvature, BPI) from Random Fourier Feature Gaussian processes (Tier 1),
+  benthic sediment grain size (Tier 2), and bottom temperatures (Tier 3) are propagated as
+  latent cut-posteriors without backward feedback contamination.
+- **Multi-Species Community Ordination via Householder Reflection Transformations (`eigen()`
+  in TethysBayes)**: Trawl catch matrices across $K_{\text{spp}} = 30$ co-occurring species are
+  Hellinger-transformed and decomposed into orthonormal loadings matrices parameterized
+  bijectively through sequential Householder reflections ($U = \prod (I - 2 v_i v_i^\top /
+  \|v_i\|^2)$), extracting orthogonal community gradients (PC1, PC2) that represent groundfish
+  predator and benthic competitor densities.
+- **Stage-Structured Encounter & Positive Catch Hurdle Fields**: Separate Bernoulli BYM2
+  $\otimes$ AR1 GMRFs estimate stage-specific Habitat Suitability Indices ($\text{HSI}_c(\mathbf{s}, t)$),
+  which condition downstream Gamma density fields with log-effort offsets.
+- **Ontogenetic Dispersal & Directed Markov Advection**: Stage-specific advection operators
+  $\mathbf{v}_c(\mathbf{s}) = \gamma_c \nabla \text{HSI}_c(\mathbf{s}) + \mathbf{u}_{\text{ocean}}(\mathbf{s})$
+  drive discrete Centroidal Voronoi Tessellation (CVT) transition probability kernels
+  $\mathbf{\Gamma}_c$, simulating stage-dependent migration trajectories from coastal
+  nurseries to deep bathymetric troughs.
+- **Parquet-Backed Lakehouse Results**: Integrated demographic predictions are persisted
+  as named Parquet tables in the Tethys lakehouse and analyzed as DataFrames to delineate
+  candidate Essential Fish Habitat (EFH) and spawning refugia.
 
-We present an in-depth comparative analysis contrasting Approach A and Approach B across
-12 analytical dimensions, articulate five resolved computational bottlenecks, and delineate
-five open research frontiers, including emergent sum retransformation bias, sub-sampling
-zeros, and spatially explicit Leslie/Lefkovitch transition matrices.
+A comparative analysis contrasts Approach A and Approach B across 11 analytical dimensions,
+evaluates five resolved computational bottlenecks, and identifies five open research
+frontiers, including emergent sum retransformation bias, sub-sampling zeros, and spatially
+explicit Leslie/Lefkovitch transition matrices.
 
 ---
 
-# 1. Ecological Background & Motivation
+# Ecological Background & Motivation
 
-## 1.1. Snow Crab Ontogenetic Niche Segregation
+## Snow Crab Ontogenetic Niche Segregation
 
-The snow crab (*Chionoecetes opilio*) is a cold-stenothermic, decapod crustacean supporting
-one of the most economically valuable commercial fisheries in the Northwest Atlantic and
-Bering Sea [@DFO_2022_SnowCrab; @SainteMarie_1995]. The species exhibits extreme sexual size
-dimorphism, a determinate terminal molt to morphometric maturity, and pronounced ontogenetic
-habitat shifts across its 15-year lifespan:
+The snow crab (*Chionoecetes opilio*) is a cold-stenothermic decapod crustacean supporting
+commercial fisheries in the Northwest Atlantic and Bering Sea [@DFO_2022_SnowCrab; @SainteMarie_1995].
+The species exhibits sexual size dimorphism, a determinate terminal molt to morphometric maturity,
+and ontogenetic habitat shifts across its 15-year lifespan:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────────────┐
-│                      Snow Crab (Chionoecetes opilio) Ontogenetic Life History            │
+│                      Snow Crab (Chionoecetes opilio) Ontogenetic Life History           │
 ├─────────────────────────────────────────────────────────────────────────────────────────┤
 │                                                                                         │
 │  [ Pelagic Larvae (Zoea I, II, Megalopa) ]  ──(Hydrodynamic Ocean Advection)──►         │
 │                                                                                         │
-│  [ Early Immature Juveniles (Instars I–IV, CW < 30mm) ]                                  │
-│      - Habitat: Shallow, highly structured gravel/cobble banks (Depth: 40–90m)          │
+│  [ Early Immature Juveniles (Instars I–IV, CW < 30mm) ]                                 │
+│      - Habitat: Shallow, structured gravel/cobble banks (Depth: 40–90m)                 │
 │      - Refuge: Interstitial crevices providing shelter from groundfish predation        │
 │      - Temperature Niche: 0.0°C to 4.5°C                                                │
 │                                │                                                        │
@@ -99,54 +98,55 @@ habitat shifts across its 15-year lifespan:
 │                                ├────────────────────────────────────────┐               │
 │                                ▼ (Terminal Molt to Maturity)            ▼               │
 │  [ Mature Females (CW 50–85mm) ]              [ Commercial Males (CW ≥ 95mm) ]          │
-│      - Habitat: Dynamic Thermal Edges            - Habitat: Deep Cold Basins (120–280m) │
-│      - Ecology: Synchronized spawning stock      - Temperature Niche: -0.5°C to 2.5°C   │
-│      - Brooding duration: 1–2 years              - High chemotaxis to thermal troughs   │
+│      - Habitat: Thermal Transition Zones        - Habitat: Deep Cold Basins (120–280m)  │
+│      - Ecology: Synchronized spawning stock     - Temperature Niche: -0.5°C to 2.5°C    │
+│      - Brooding duration: 1–2 years             - Chemotaxis toward thermal troughs     │
 └─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 Because juvenile settlement, adolescent somatic growth, mature female reproduction, and
-commercial male availability occupy distinct spatial, thermal, and bathymetric niches,
-collapsing the population into a single aggregate biomass index masks critical demographic
-vulnerabilities [@Tremblay_et_al_2007; @Boudreau_et_al_2011].
+commercial male occupancy occur in distinct spatial, thermal, and bathymetric regimes,
+collapsing the population into a single aggregate biomass index obscures stage-specific
+demographic dynamics [@Tremblay_et_al_2007; @Boudreau_et_al_2011].
 
-## 1.2. The Failure of Aggregate Biomass Modeling for Spatial Management
+## Limitations of Aggregate Biomass Modeling for Spatial Management
 
 Conventional geostatistical biomass assessments model total survey catch weight ($Z_i$)
-as a monolithic spatial field:
+as a single spatial field:
 
 $$
 Z_i \sim \operatorname{Tweedie}(\mu_i, \phi, p) \quad \text{or} \quad z_i \mid y_i=1 \sim \operatorname{Gamma}(\mu_i, \nu)
 $$
 
-While computationally straightforward, this approach exhibits severe operational deficiencies:
-- **Masked Recruitment Failures**: A large biomass of aging, terminal-molt commercial males
-  can obscure total collapse in juvenile instar density.
-- **Misaligned Marine Protected Areas (MPAs)**: Closing high-biomass commercial fishing
-  grounds fails to protect essential juvenile nursery grounds located in shallow, rocky
-  strata that are rarely targeted by commercial fleets.
+While computationally compact, this formulation has three primary limitations for spatial
+management:
+- **Unobserved Recruitment Declines**: High biomass of aging, terminal-molt commercial males
+  can mask declines in juvenile instar density.
+- **Misaligned Spatial Closures**: Closing high-biomass commercial fishing grounds does not
+  protect juvenile nursery habitats located in shallower, rocky strata outside commercial
+  fishing footprints.
 - **Homogeneous Movement Assumption**: Assuming a single population advection vector field
-  violates fundamental allometric reality, as juvenile crabs actively avoid the deep
-  bathymetric basins occupied by cannibalistic adult males and large demersal predators.
+  conflicts with stage-specific habitat selection, as juvenile crabs occupy shallower banks
+  separated from the deep bathymetric basins inhabited by adult males and demersal predators.
 
-## 1.3. Biotic Mediation & Multi-Species Interactions
+## Biotic Mediation & Multi-Species Interactions
 
-Habitat selection in marine decapods is not governed exclusively by abiotic variables
-(depth, substrate, temperature), but is strongly mediated by biotic community composition:
-- **Demersal Predation Pressure**: Atlantic cod (*Gadus morhua*), American plaice (*Hippoglossoides
-  platessoides*), and thorny skate (*Amblyraja radiata*) prey heavily on soft-shell and
-  juvenile snow crab [@DFO_2022_SnowCrab].
+Habitat occupancy in marine decapods depends not only on abiotic variables (depth, substrate,
+temperature), but also on biotic community composition:
+- **Demersal Predation**: Atlantic cod (*Gadus morhua*), American plaice (*Hippoglossoides
+  platessoides*), and thorny skate (*Amblyraja radiata*) prey on soft-shell and juvenile
+  snow crab [@DFO_2022_SnowCrab].
 - **Benthic Competition**: Co-occurring crustaceans (*Homarus americanus*, *Cancer irroratus*,
   *Hyas coarctatus*) compete for interstitial shelter and benthic infauna.
 
-Incorporating multi-species community gradients into demographic spatial models is therefore
-essential to accurately delineate true realized habitat niches.
+Incorporating multi-species community gradients into demographic spatial models helps
+separate biotic exclusion from abiotic habitat suitability.
 
 ---
 
-# 2. The Two Modeling Paradigms: Comparative Theoretical Architecture
+# Two Modeling Paradigms: Comparative Theoretical Architecture
 
-In the `TethysBayes` ecosystem, multi-stage population structure can be estimated via two distinct
+In `TethysBayes`, multi-stage population structure can be estimated via two distinct
 architectures: **Approach A (Conditional Decomposition)** and **Approach B (Class-Expanded
 Factorial / Hurdle)**.
 
@@ -165,11 +165,11 @@ Factorial / Hurdle)**.
 │                                                  │                                     │
 │   [ Poststratification Product ]     ──►  N̂(s, t, ℓ, g, m) = N̂_T5 · π̂_ℓ · ρ̂_g · μ̂_m    │
 │                                                                                        │
-│   Guarantee: ∑_{ℓ,g,m} N̂(s, t, ℓ, g, m) ≡ N̂_T5(s, t) (Strict Mass Conservation)        │
+│   Invariant: ∑_{ℓ,g,m} N̂(s, t, ℓ, g, m) ≡ N̂_T5(s, t) (Mass Conservation)               │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                   Approach B: Class-Expanded Factorial & Stage-Hurdle Model             │
+│                   Approach B: Class-Expanded Factorial & Stage-Hurdle Model            │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │                                                                                        │
 │   [ Survey Tow Records ]  ──(Rectangular Tow Expansion)──►  { Tow_i × Stage_c }        │
@@ -185,32 +185,32 @@ Factorial / Hurdle)**.
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## 2.1. Methodological Trade-off Matrix
+## Methodological Comparison Matrix
 
 | Analytical Dimension | Approach A: Conditional Decomposition | Approach B: Class-Expanded Factorial / Hurdle |
 | :--- | :--- | :--- |
 | **Primary Mathematical Focus** | Joint marginal probability decomposition | Direct stage-specific conditional distributions |
-| **Sum-to-Total Mass Conservation** | **Strict Guarantee**: $\sum \hat{N}_{\text{demo}} \equiv \hat{N}_{\text{T5}}$ | **Emergent Sum**: $\sum \hat{D}_c$ accumulates variance |
-| **Sub-sampling Compatibility** | **Exact**: Sub-samples fit multinomial ALR | **Sparsity Risk**: Unsampled stages appear as zeros |
-| **Physiological Parameters ($L_{50}$)**| **Explicit**: Directly estimates molt parameters | **Implicit**: Requires multi-way interaction terms |
-| **Zero-Inflation Resilience** | **High**: Conditioned on non-zero biological samples | **Low**: High sparsity in fine size-sex bins |
-| **Ecological Niche Delineation** | **Indirect**: Size differences filtered through ALR | **Direct**: Directly fits distinct $\beta_c$ & spatial fields |
-| **Biotic Community Incorporation** | Ordination enters total biomass tier | Householder ordination directly enters each stage |
+| **Sum-to-Total Mass Conservation** | **Guaranteed**: $\sum \hat{N}_{\text{demo}} \equiv \hat{N}_{\text{T5}}$ | **Emergent Sum**: $\sum \hat{D}_c$ accumulates variance |
+| **Sub-sampling Compatibility** | **Direct**: Sub-samples fit multinomial ALR | **Sparsity Risk**: Unsampled stages appear as zeros |
+| **Physiological Parameters ($L_{50}$)**| **Explicit**: Estimates molt parameters directly | **Implicit**: Requires multi-way interaction terms |
+| **Zero-Inflation Sensitivity** | **Low**: Conditioned on non-zero biological samples | **High**: Sparsity in fine size-sex bins |
+| **Ecological Niche Delineation** | **Indirect**: Size differences filtered through ALR | **Direct**: Fits distinct $\beta_c$ and spatial fields per stage |
+| **Biotic Community Incorporation** | Ordination enters total biomass tier | Householder ordination enters each stage directly |
 | **Movement & Telemetry Fusion** | Single velocity field driven by aggregate $\nabla \text{HSI}$ | Stage-specific advection vectors $\mathbf{v}_c = \gamma_c \nabla \text{HSI}_c$ |
-| **Computational Scaling** | Sequential sub-models ($1 + 1 + 1 + 1$ chains) | Embarrassingly parallel across $C$ stages |
-| **Spatial GIS & EFH Extraction** | Requires multi-stage post-hoc multiplication | Direct zero-copy SQL queries on stage tables |
-| **Primary Optimal Application** | **Stock Assessment, Leslie Dynamics, Quotas** | **MPA Boundaries, Nursery Refugia, GIS Telemetry** |
+| **Computational Scaling** | Sequential sub-models ($1 + 1 + 1 + 1$ chains) | Independent and parallelizable across $C$ stages |
+| **Spatial GIS & EFH Extraction** | Requires multi-stage post-hoc multiplication | DataFrame filtering of stage tables |
+| **Primary Application** | **Stock Assessment, Leslie Dynamics, Quotas** | **MPA Boundaries, Nursery Refugia, GIS Telemetry** |
 
 ---
 
-# 3. Complete Mathematical Formulation of the Demographic Workflow
+# Mathematical Formulation of the Demographic Workflow
 
 The demographic workflow operates on a Directed Acyclic Graph (DAG) structured across
 eight computational tiers and steps:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                 The Complete Multi-Tier Demographic DAG (Approach B)                   │
+│                 The Multi-Tier Demographic DAG (Approach B)                            │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │                                                                                        │
 │   [ Tier 1: Continuous Bathymetric Surface (RFF Gaussian Process) ]                    │
@@ -218,13 +218,13 @@ eight computational tiers and steps:
 │       ├──────────────────────────────┬─────────────────────────────────────────────────┤
 │       ▼ (Depth & Slope)              ▼ (Depth)                                         │
 │   [ Tier 2: Substrate Granulometry ] [ Tier 3: Hydrographic Temperature ]              │
-│   - Sediment grain with full EIV     - Bottom temperature (Harmonic ⊗ BYM2 ⊗ AR1)      │
+│   - Sediment grain with EIV          - Bottom temperature (Harmonic ⊗ BYM2 ⊗ AR1)      │
 │       │                              │                                                 │
 │       ├──────────────────────────────┴─────────────────────────────────┐               │
 │       │                                                                ▼               │
 │       │                      [ Tier 4C: Multi-Species Community Ordination ]           │
 │       │                      - Hellinger transform of 30 trawl species                 │
-│       │                      - Householder reflection transformation: eigen() in TethysBayes  │
+│       │                      - Householder reflection transformation: eigen()          │
 │       │                      - Orthogonal latent gradients: (PC1, PC2) with GMRF       │
 │       │                                                                │               │
 │       └──────────────────────────────┬─────────────────────────────────┘               │
@@ -248,11 +248,11 @@ eight computational tiers and steps:
 │      - Markov transition kernels Γ_c(∇HSI_c, W) driving particle advection             │
 │                                       │                                                │
 │                                       ▼                                                │
-│ [ Step 7D: Master Demographic Refugia SQL Analytics & GeoJSON GIS Maps ]               │
+│ [ Step 7D: Master Demographic Refugia & GeoJSON GIS Maps ]                             │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## 3.1. Rectangular Tow Expansion
+## Rectangular Tow Expansion
 
 Let $\mathcal{I} = \{1, \dots, N_{\text{tows}}\}$ be the set of trawl tows, with locations $\mathbf{s}_i \in \Omega$,
 years $t_i$, swept areas $A_i$, and total catch biomass $Z_i$. Let biological sub-samples contain
@@ -274,7 +274,7 @@ $$
 y_{i, c} = \mathbb{I}(n_{i, c} > 0), \qquad z_{i, c} = Z_i \cdot \frac{n_{i, c}}{\sum_{k=1}^C n_{i, k}}
 $$
 
-## 3.2. Tier 1: Continuous Bathymetric Surfaces & Differential Geometry
+## Tier 1: Continuous Bathymetric Surfaces & Differential Geometry
 
 Bathymetric soundings $z_j$ are modeled using a Random Fourier Feature (RFF) stationary Gaussian
 process [@Rahimi_Recht_2007; @Lindgren_et_al_2011]:
@@ -301,40 +301,40 @@ $$
 \text{Circular BPI}_r(\mathbf{s}) = z(\mathbf{s}) - \frac{1}{2\pi} \int_0^{2\pi} z(\mathbf{s} + r \mathbf{u}_\theta) \, d\theta = -\frac{r^2}{4} \Delta z(\mathbf{s}) + \mathcal{O}(r^4)
 $$
 
-## 3.3. Tier 2 & Tier 3: Substrate Granulometry & Ocean Temperature
+## Tier 2 & Tier 3: Substrate Granulometry & Ocean Temperature
 
-1. **Tier 2 (Substrate Grain Size)**:
-   Log-grain diameter $\phi_i$ is modeled conditioning on Tier 1 depth and slope with Errors-in-Variables (EIV):
-   $$
-   g_i \sim \mathcal{N}\left(\alpha_g + \beta_g^{\text{depth}} \tilde{z}_i + \beta_g^{\text{slope}} \widetilde{\text{Slope}}_i + \phi_g(s_i), \, \sigma_g^2\right)
-   $$
-2. **Tier 3 (Hydrographic Bottom Temperature)**:
-   Bottom temperature records $T_i$ across months $m_i$ and years $t_i$ are decomposed via harmonic Fourier terms
-   and spatiotemporal separable GMRFs:
-   $$
-   T_i = \alpha_T + \beta_T^z \tilde{z}_i + \sum_{h=1}^2 \left( A_h \cos\left(\frac{2\pi h m_i}{12}\right) + B_h \sin\left(\frac{2\pi h m_i}{12}\right) \right) + \phi_T(s_i) + \psi_T(s_i, t_i) + \epsilon_{T, i}
-   $$
+- **Tier 2 (Substrate Grain Size)**:
+  Log-grain diameter $\phi_i$ is modeled conditioning on Tier 1 depth and slope with Errors-in-Variables (EIV):
+  $$
+  g_i \sim \mathcal{N}\left(\alpha_g + \beta_g^{\text{depth}} \tilde{z}_i + \beta_g^{\text{slope}} \widetilde{\text{Slope}}_i + \phi_g(s_i), \, \sigma_g^2\right)
+  $$
+- **Tier 3 (Hydrographic Bottom Temperature)**:
+  Bottom temperature records $T_i$ across months $m_i$ and years $t_i$ are decomposed via harmonic Fourier terms
+  and spatiotemporal separable GMRFs:
+  $$
+  T_i = \alpha_T + \beta_T^z \tilde{z}_i + \sum_{h=1}^2 \left( A_h \cos\left(\frac{2\pi h m_i}{12}\right) + B_h \sin\left(\frac{2\pi h m_i}{12}\right) \right) + \phi_T(s_i) + \psi_T(s_i, t_i) + \epsilon_{T, i}
+  $$
 
-## 3.4. Tier 4C: Multi-Species Community Ordination via Householder Transformations (`eigen()` in TethysBayes)
+## Tier 4C: Multi-Species Community Ordination via Householder Transformations (`eigen()` in TethysBayes)
 
 To capture community-level predation and competition gradients, multi-species trawl catch biomasses
-$Y_{ik}$ ($k = 1, \dots, K_{\text{spp}}$, $K_{\text{spp}} = 30$) are ordinated using TethysBayes's Householder
-eigenvector parameterization.
+$Y_{ik}$ ($k = 1, \dots, K_{\text{spp}}$, $K_{\text{spp}} = 30$) are ordinated using the Householder
+eigenvector parameterization in `TethysBayes`.
 
-### 3.4.1. Hellinger Transformation
-To prevent high-abundance schooling pelagics from dominating distance metrics, raw catches are
+### Hellinger Transformation
+To prevent high-abundance schooling pelagics from dominating Euclidean distance metrics, raw catches are
 Hellinger-transformed:
 
 $$
 H_{ik} = \sqrt{\frac{Y_{ik}}{\sum_{j=1}^{K_{\text{spp}}} Y_{ij}}}, \qquad \tilde{\mathbf{H}} = \mathbf{H} - \mathbf{1} \bar{\mathbf{h}}^\top
 $$
 
-### 3.4.2. Householder Parameterization of the Orthonormal Loadings Matrix
-In standard Bayesian factor analysis, sampling orthogonal loadings matrices $U \in \mathbb{R}^{K_{\text{spp}} \times k}$
-on the Stiefel manifold $\mathcal{V}_k(\mathbb{R}^K) = \{U : U^\top U = \mathbf{I}_{k \times k}\}$ is notoriously
-challenging due to non-Euclidean geometry and sign-switching multimodality [@Hoff_2009; @Bissiri_2016].
+### Householder Parameterization of the Orthonormal Loadings Matrix
+In Bayesian factor analysis, sampling orthogonal loadings matrices $U \in \mathbb{R}^{K_{\text{spp}} \times k}$
+on the Stiefel manifold $\mathcal{V}_k(\mathbb{R}^K) = \{U : U^\top U = \mathbf{I}_{k \times k}\}$ is constrained by
+non-Euclidean geometry and sign-switching multimodality [@Hoff_2009; @Bissiri_2016].
 
-TethysBayes resolves this by parameterizing $U$ through a sequence of $k$ elementary Householder reflections.
+`TethysBayes` addresses this constraint by parameterizing $U$ through a sequence of $k$ elementary Householder reflections.
 Let $\mathbf{v}_1, \dots, \mathbf{v}_k \in \mathbb{R}^K$ be unconstrained reflector vectors. The elementary
 orthogonal reflection operator across hyperplane $\mathbf{v}_j^\perp$ is:
 
@@ -342,7 +342,7 @@ $$
 \mathbf{H}_j = \mathbf{I}_{K \times K} - 2 \frac{\mathbf{v}_j \mathbf{v}_j^\top}{\|\mathbf{v}_j\|^2}
 $$
 
-The full orthonormal loading matrix is constructed sequentially:
+The orthonormal loading matrix is constructed sequentially:
 
 $$
 \mathbf{U}(\mathbf{v}_1, \dots, \mathbf{v}_k) = \left( \prod_{j=1}^k \mathbf{H}_j \right) \begin{bmatrix} \mathbf{I}_{k \times k} \\ \mathbf{0}_{(K-k) \times k} \end{bmatrix}
@@ -357,7 +357,7 @@ $$
 │   [ v_1, v_2, ..., v_k ] ∈ ℝ^{K × k} ───►  H_j = I - 2 (v_j v_jᵀ) / ||v_j||²           │
 │                                                          │                             │
 │                                                          ▼                             │
-│                                            Exact Orthonormal Loadings                  │
+│                                            Orthonormal Loadings                        │
 │                                            U = (∏ H_j) [ I_k ; 0 ]                     │
 │                                            Property: Uᵀ U ≡ I_{k × k}                  │
 │                                                          │                             │
@@ -366,16 +366,16 @@ $$
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The transformation is bijective and implemented in TethysBayes via:
+The transformation is bijective and implemented via:
 - `eigenvector_to_householder(U)`: Extracts Householder vectors $\mathbf{v}_j$ from any orthonormal basis.
-- `householder_to_eigenvector(v_mat, K, k)`: Reconstructs exact orthonormal loadings $U$.
+- `householder_to_eigenvector(v_mat, K, k)`: Reconstructs orthonormal loadings $U$.
 
-### 3.4.3. Spatial Community Mapping & Resharding
+### Spatial Community Mapping & Resharding
 Ordination scores $\mathbf{F} = \tilde{\mathbf{H}} \mathbf{U} = [\text{PC1}, \, \text{PC2}]$ represent dominant
 ecosystem axes:
-- **PC1 (Groundfish Predator Axis)**: High positive loadings on *Gadus morhua*, *Hippoglossoides
+- **PC1 (Groundfish Predator Axis)**: Positive loadings on *Gadus morhua*, *Hippoglossoides
   platessoides*, and *Amblyraja radiata*.
-- **PC2 (Benthic Crustacean Axis)**: High loadings on *Pandalus borealis*, *Cancer irroratus*,
+- **PC2 (Benthic Crustacean Axis)**: Loadings on *Pandalus borealis*, *Cancer irroratus*,
   and *Hyas coarctatus*.
 
 The spatial distribution of each axis is modeled on community mesh $G_{\text{comm}}$ and resharded onto
@@ -388,7 +388,7 @@ $$
 yielding $\widetilde{\text{PC1}}_i \sim \mathcal{N}(\mu_{\text{pc1}, i}, \sigma^2_{\text{pc1}, i})$ and
 $\widetilde{\text{PC2}}_i \sim \mathcal{N}(\mu_{\text{pc2}, i}, \sigma^2_{\text{pc2}, i})$.
 
-## 3.5. Tier 4D: Stage-Structured Encounter & Habitat Suitability (HSI)
+## Tier 4D: Stage-Structured Encounter & Habitat Suitability (HSI)
 
 For each demographic stage $c \in \mathcal{C}$, encounter probability is modeled on the master areal
 network $G_{\text{master}} = (V, E)$ ($S = 80$ units) across $T$ years:
@@ -416,7 +416,7 @@ $$
 \text{HSI}_c(u, t) = \frac{1}{1 + \exp(-\hat{\eta}_c(u, t))} \in (0, 1)
 $$
 
-## 3.6. Tier 5D: Stage-Structured Density & Positive Catch Hurdle
+## Tier 5D: Stage-Structured Density & Positive Catch Hurdle
 
 For tows where life stage $c$ is encountered ($y_{i, c} = 1$), positive catch biomass $z_{i, c} > 0$
 is modeled with a Gamma likelihood and swept-area log-effort offset $\log(A_i)$:
@@ -435,16 +435,17 @@ $$
 \hat{D}_c(u, t) = \hat{p}_c(u, t) \cdot \hat{\mu}_c(u, t)
 $$
 
-The total emergent population biomass density across all stages is:
+The emergent population biomass density across all stages is:
 
 $$
 \hat{D}_{\text{total}}(u, t) = \sum_{c=1}^C \hat{D}_c(u, t)
 $$
 
-## 3.7. Step 6D: Stage-Specific Dispersal & Ontogenetic Migration
+## Step 6D: Stage-Specific Dispersal & Ontogenetic Migration
 
-Unlike aggregate movement models that assume a uniform velocity field, Approach B evaluates
-**stage-specific directed advection operators** $\mathbf{A}_c$ on the spatial adjacency graph $W$:
+Unlike aggregate movement models that assume a single velocity field across all individuals,
+Approach B evaluates **stage-specific directed advection operators** $\mathbf{A}_c$ on the spatial
+adjacency graph $W$:
 
 $$
 W_{\text{dir}, ij}^{(c)} = \begin{cases}
@@ -461,42 +462,45 @@ $$
 
 - **Immature Juveniles ($c=1$)**: Higher diffusion weight ($\omega_{\text{diff}} = 0.4$), simulating isotropic
   dispersal from shallow nursery banks toward continental shelf depressions.
-- **Commercial Males ($c=4$)**: High chemotactic sensitivity ($\gamma = 1.5$), steep concentration
-  in deep cold basins ($T \in [0.5, 3.0]^\circ\text{C}$).
+- **Commercial Males ($c=4$)**: Higher chemotactic sensitivity ($\gamma = 1.5$), concentrating
+  individuals in deep cold basins ($T \in [0.5, 3.0]^\circ\text{C}$).
 
-## 3.8. Step 7D: Master Demographic Refugia SQL Analytics & DuckDB GIS Harmonization
+## Step 7D: Master Demographic Refugia & GeoJSON Harmonization
 
-Stage predictions are consolidated into an out-of-core DuckDB database table (`master_demographic_summary`),
-enabling zero-copy analytical queries for Essential Fish Habitat (EFH):
+Stage predictions are consolidated into the Parquet table `master_demographic_summary` in the
+Tethys lakehouse collection. The table is loaded as a DataFrame to filter candidate EFH in Julia:
 
-```sql
--- Identify Critical Multi-Stage Spawning & Nursery Sanctuaries
-SELECT 
-    unit_id, s_x, s_y,
-    hsi_immature_juvenile_mean AS juvenile_hsi,
-    dens_immature_juvenile_mean AS juvenile_density,
-    hsi_mature_female_mean AS spawning_female_hsi,
-    dens_mature_female_mean AS spawning_female_density,
-    depth_mean, temp_mean, grain_mean, pc1_mean, pc2_mean
-FROM master_demographic_summary
-WHERE hsi_immature_juvenile_mean >= 0.65 AND hsi_mature_female_mean >= 0.60
-ORDER BY (juvenile_density + spawning_female_density) DESC;
+```julia
+master = load_TethysBayes_table(lakehouse_path, "master_demographic_summary")
+refugia = filter(row ->
+    row.hsi_immature_juvenile_mean >= 0.65 && row.hsi_mature_female_mean >= 0.60,
+    master
+)
+refugia.juvenile_density = refugia.dens_immature_juvenile_mean
+refugia.spawning_female_density = refugia.dens_mature_female_mean
+refugia.combined_density = refugia.juvenile_density .+ refugia.spawning_female_density
+sort!(refugia, :combined_density; rev = true)
+select!(refugia,
+    :unit_id, :s_x, :s_y, :hsi_immature_juvenile_mean, :juvenile_density,
+    :hsi_mature_female_mean, :spawning_female_density,
+    :depth_mean, :temp_mean, :grain_mean, :pc1_mean, :pc2_mean
+)
 ```
 
 ---
 
-# 4. Operational Computational Architecture
+# Operational Computational Architecture
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                    TethysBayes Demographic Pipeline Operational Architecture                  │
+│                    TethysBayes Demographic Pipeline Operational Architecture           │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │                                                                                        │
 │   [ Input Survey Trawls ] ──► [ Rectangular Expansion ] ──► [ Areal Mesh Partition ]   │
 │                                                                   │                    │
 │   ┌───────────────────────────────────────────────────────────────┴─────────────────┐  │
 │   ▼ (Tier 1..3 Caches)                                                              ▼  │
-│ [ DuckDB Columnar Store ] ◄─── (Zero-Copy Arrow API) ───► [ Modular Bayesian MCMC ]    │
+│ [ Tethys Lakehouse Parquet ] ◄─── DataFrame API ───► [ Modular Bayesian MCMC ]         │
 │   - tier1_depth_predictions                                 - Cut-Posterior Registry   │
 │   - tier2_substrate_predictions                             - NUTS / HMC Samplers      │
 │   - tier3_temp_predictions                                  - Spatial Resharding W_uv  │
@@ -505,24 +509,24 @@ ORDER BY (juvenile_density + spawning_female_density) DESC;
 │   - tier5d_demographic_density_predictions                                             │
 │   - master_demographic_summary                                                         │
 │                                                                                        │
-│   [ Pipeline Manifest ] ──► Tracks Traits, SHA-256 Hashes, Upstream DAG Dependency Graph │
+│   [ Pipeline Manifest ] ──► Tracks Traits, SHA-256 Hashes, Upstream DAG Dependency Graph│
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## 4.1. The Cut-Posterior Caching Engine
-To prevent computational re-fitting of upstream physical tiers when modifying demographic stages,
-TethysBayes implements strict cut-posterior caching via data traits:
+## The Cut-Posterior Caching Engine
+To avoid re-fitting upstream physical tiers when modifying demographic stage specifications,
+`TethysBayes` caches cut-posteriors via deterministic data traits:
 
 $$
 \text{Trait Fingerprint} = \mathcal{H}\left( N_{\text{obs}}, \, \mathbf{s}_{\text{bounds}}, \, t_{\text{range}}, \, \bar{y}, \, \text{DAG}_{\text{deps}} \right)
 $$
 
 If upstream tables match the cached hash, the segment updater (`update_demographic_segment!`)
-instantly loads persisted JLD2 bundles and DuckDB tables, skipping upstream MCMC sampling entirely.
+loads persisted JLD2 bundles and Parquet tables without re-executing upstream MCMC sampling.
 
-## 4.2. Spatial Mesh Resharding Across Non-Nested Graphs
+## Spatial Mesh Resharding Across Non-Nested Graphs
 When transferring posterior predictive distributions from community mesh $G_{\text{comm}}$ ($S_1$ units)
-to master network $G_{\text{master}}$ ($S_2$ units), TethysBayes applies area-weighted conservative interpolation:
+to master network $G_{\text{master}}$ ($S_2$ units), `TethysBayes` applies area-weighted conservative interpolation:
 
 $$
 \mathbf{W}_{\text{transfer}}(u, v) = \frac{\operatorname{Area}(P_u^{(2)} \cap P_v^{(1)})}{\operatorname{Area}(P_u^{(2)})}, \qquad \sum_{v=1}^{S_1} \mathbf{W}_{\text{transfer}}(u, v) = 1
@@ -537,111 +541,112 @@ $$
 
 ---
 
-# 5. Resolved Historical Bottlenecks
+# Resolved Methodological Bottlenecks
 
-1. **Bottleneck 1: Feedback Contamination in Multi-Tier Ecosystem Models**:
-   - *Problem*: In joint Bayesian models, biological misspecifications (e.g. non-linear crab density)
-     distort estimates of seabed bathymetry and ocean temperature.
-   - *Resolution*: Cut-posterior DAG architecture rigorously isolates upstream physical parameters
-     from downstream biological feedback [@Plummer_2015; @Jacob_et_al_2020].
-2. **Bottleneck 2: Orthogonal Loading Estimation on Non-Euclidean Manifolds**:
-   - *Problem*: Traditional Bayesian factor analysis on Stiefel manifolds requires complex
-     geodesic Monte Carlo or unconstrained matrices that suffer from rotational ambiguity.
-   - *Resolution*: TethysBayes's Householder reflection transformation (`eigen()`) maps unconstrained
-     Euclidean vectors $\mathbf{v}_1, \dots, \mathbf{v}_k$ bijectively onto exact orthonormal
-     loadings ($U^\top U = \mathbf{I}$), enabling fast, robust NUTS sampling.
-3. **Bottleneck 3: Loss of Upstream Prediction Variance (Plug-In Attenuation)**:
-   - *Problem*: Using deterministic mean predictions from depth and temperature models in demographic
-     regressions underestimates parameter uncertainty and biases slope coefficients toward zero.
-   - *Resolution*: Errors-in-Variables (EIV) formulation carries both prediction mean $\mu_i$ and
-     posterior variance $\sigma_i^2$ into the stage likelihoods.
-4. **Bottleneck 4: Directional Chemotactic Advection on Irregular Voronoi Meshes**:
-   - *Problem*: Continuous partial differential equations ($\nabla \cdot (\mathbf{v} u)$) cannot be
-     directly evaluated on irregular areal graph networks.
-   - *Resolution*: Finite-volume divergence discretization on Centroidal Voronoi Tessellations
-     (CVT) yields conservative, directional Markov transition matrices $\mathbf{\Gamma}_c(\nabla \text{HSI}_c, W)$.
-5. **Bottleneck 5: Memory Exhaustion in High-Dimensional Multi-Stage Fields**:
-   - *Problem*: Persisting $M = 1,000$ posterior samples across 20 demographic classes, 80 spatial
-     units, and 10 years produces millions of double-precision floats, exhausting RAM.
-   - *Resolution*: DuckDB zero-copy columnar storage with Snappy/ZSTD compression enables instantaneous
-     analytical queries directly on disk.
+- **Feedback Contamination in Multi-Tier Ecosystem Models**:
+  - *Problem*: In joint Bayesian models, biological misspecifications (e.g., non-linear crab density)
+    distort estimates of seabed bathymetry and ocean temperature.
+  - *Resolution*: The cut-posterior DAG architecture isolates upstream physical parameters
+    from downstream biological feedback [@Plummer_2015; @Jacob_et_al_2020].
+- **Orthogonal Loading Estimation on Non-Euclidean Manifolds**:
+  - *Problem*: Bayesian factor analysis on Stiefel manifolds requires either geodesic Monte Carlo
+    or unconstrained loading matrices that exhibit rotational ambiguity.
+  - *Resolution*: The Householder reflection transformation (`eigen()`) maps unconstrained
+    Euclidean vectors $\mathbf{v}_1, \dots, \mathbf{v}_k$ bijectively onto orthonormal
+    loadings ($U^\top U = \mathbf{I}$) for NUTS sampling.
+- **Loss of Upstream Prediction Variance (Plug-In Attenuation)**:
+  - *Problem*: Substituting deterministic mean predictions from depth and temperature models into
+    demographic regressions underestimates parameter uncertainty and biases slope coefficients toward zero.
+  - *Resolution*: The Errors-in-Variables (EIV) formulation propagates both prediction mean $\mu_i$ and
+    posterior variance $\sigma_i^2$ into the stage likelihoods.
+- **Directional Chemotactic Advection on Irregular Voronoi Meshes**:
+  - *Problem*: Continuous partial differential equations ($\nabla \cdot (\mathbf{v} u)$) cannot be
+    directly evaluated on irregular areal graph networks.
+  - *Resolution*: Finite-volume divergence discretization on Centroidal Voronoi Tessellations
+    (CVT) yields conservative, directional Markov transition matrices $\mathbf{\Gamma}_c(\nabla \text{HSI}_c, W)$.
+- **Memory Management in High-Dimensional Multi-Stage Fields**:
+  - *Problem*: Retaining $M = 1,000$ posterior samples across 20 demographic classes, 80 spatial
+    units, and 10 years in active memory increases RAM consumption.
+  - *Resolution*: Parquet tables in the Tethys lakehouse provide columnar disk storage. Reads
+    materialize DataFrames in memory, so the lakehouse serves as a persistence format rather
+    than an out-of-core query engine.
 
 ---
 
-# 6. Open Methodological Frontiers & Unresolved Challenges
+# Open Methodological Frontiers
 
-Despite these advances, several fundamental mathematical challenges remain active frontiers of
-research in spatial demographic ecology:
+Several mathematical challenges remain open in spatial demographic ecology:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                        Five Open Methodological Frontiers in Approach B                │
+│                        Open Methodological Frontiers in Approach B                     │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │                                                                                        │
-│   1. Retransformation Bias in Emergent Totals                                          │
-│      - ∑_{c=1}^C p̂_c μ̂_c compounds log-normal/Gamma Jensen's inequality bias (+15–35%)  │
+│   - Retransformation Bias in Emergent Totals                                           │
+│     - ∑_{c=1}^C p̂_c μ̂_c compounds log-normal/Gamma Jensen's inequality bias (+15–35%)  │
 │                                                                                        │
-│   2. Survey Sub-sampling Zeros vs. Structural Absences                                 │
-│      - 40-crab biological baskets induce false zeros (y_{i,c} = 0) in high-density tows│
+│   - Survey Sub-sampling Zeros vs. Structural Absences                                  │
+│     - 40-crab biological baskets induce false zeros (y_{i,c} = 0) in high-density tows │
 │                                                                                        │
-│   3. High Sparsity & Spatial Covariance Degeneration                                   │
-│      - Expanding to C = 20 fine bins creates >85% zeros, destabilizing BYM2 spatial precision│
+│   - High Sparsity & Spatial Covariance Degeneration                                    │
+│     - Expanding to C = 20 fine bins creates >85% zeros, destabilizing BYM2 precision   │
 │                                                                                        │
-│   4. Spatially Explicit Leslie / Lefkovitch Transition Coupling                        │
-│      - Linking stage-specific densities via dynamic molting probability matrices       │
+│   - Spatially Explicit Leslie / Lefkovitch Transition Coupling                         │
+│     - Linking stage-specific densities via dynamic molting probability matrices        │
 │                                                                                        │
-│   5. Joint Multi-Stage Hurdle Coregionalization                                        │
-│      - Estimating cross-stage spatial covariance Cov(ϕ_c, ϕ_{c'}) across life history  │
+│   - Joint Multi-Stage Hurdle Coregionalization                                         │
+│     - Estimating cross-stage spatial covariance Cov(ϕ_c, ϕ_{c'}) across life history   │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## 6.1. Retransformation Bias in Emergent Aggregate Totals
+## Retransformation Bias in Emergent Aggregate Totals
 When summing $C$ separate hurdle density estimates $\sum_{c=1}^C \hat{p}_c \hat{\mu}_c$, each
 model's log-link retransformation bias ($\mathbb{E}[\exp(\eta)] = \exp(\mu + \sigma^2/2)$) and
-estimation variance additively compound. In data-sparse strata, the emergent aggregate total
-$\sum_c \hat{D}_c$ frequently exceeds directly fitted aggregate biomass models by $15\text{--}35\%$.
-Developing bias-corrected moment-matching estimators for emergent hurdle sums is an urgent priority.
+estimation variance compound additively. In data-sparse strata, the emergent aggregate total
+$\sum_c \hat{D}_c$ can exceed directly fitted aggregate biomass models by $15\text{--}35\%$.
+Developing bias-corrected moment-matching estimators for emergent hurdle sums remains an open problem.
 
-## 6.2. Biological Sub-sampling Zeros vs. Structural Ecological Zeros
-In a standard survey trawl capturing 800 kg of snow crab ($\approx 2,000$ animals), biologists
+## Biological Sub-sampling Zeros vs. Structural Ecological Zeros
+In a standard survey trawl capturing 800 kg of snow crab ($\approx 2,000$ animals), observers
 measure a random sub-sample of 40 individuals. If no adolescent males appear in the 40-crab
-basket, Approach B records $y_{i, \text{adolescent}} = 0$ (absence), even though dozens were
-present in the net. Developing multinomial-conditioned hurdle likelihoods that explicitly model
-the sub-sampling hypergeometric process is necessary to eliminate artificial downward bias in
-encounter probabilities.
+basket, Approach B records $y_{i, \text{adolescent}} = 0$ (absence), even when individuals of that
+stage were present in the net. Formulating multinomial-conditioned hurdle likelihoods that explicitly
+model the sub-sampling hypergeometric process is required to remove downward bias in stage encounter
+probabilities.
 
-## 6.3. Spatial Covariance Degeneration in Fine-Scale Demographic Bins ($C = 20$)
-Expanding survey tows into 20 fine-scale size-sex-maturity bins induces extreme zero-inflation
+## Spatial Covariance Degeneration in Fine-Scale Demographic Bins ($C = 20$)
+Expanding survey tows into 20 fine-scale size-sex-maturity bins induces zero-inflation
 ($> 85\%$ zeros). Under high sparsity, intrinsic BYM2 spatial precision matrices $\mathbf{Q} =
-\tau (\mathbf{D} - \mathbf{W})$ experience severe variance inflation and slow MCMC mixing.
-Hierarchical dimension reduction (e.g. tensor-product B-splines on the size dimension) will
-be required to scale Approach B to continuous length frequencies.
+\tau (\mathbf{D} - \mathbf{W})$ exhibit variance inflation and slower MCMC mixing.
+Hierarchical dimension reduction (e.g., tensor-product B-splines across the size dimension) is
+needed to extend Approach B to continuous length frequencies.
 
-## 6.4. Dynamic Spatio-Temporal Leslie/Lefkovitch Matrix Integration
-Currently, stage models are linked purely through environmental covariates and directional advection.
-A fully mechanistic demographic model must integrate stage-structured matrix projection equations:
+## Dynamic Spatio-Temporal Leslie/Lefkovitch Matrix Integration
+Stage models in Approach B are currently linked through environmental covariates and directional
+advection. A mechanistic demographic model requires integrating stage-structured matrix projection
+equations:
 
 $$
 \mathbf{N}(\mathbf{s}, t+1) = \mathbf{\Gamma}(\mathbf{s}) \left( \mathbf{T}_{\text{molt}}(\mathbf{s}, t) \mathbf{N}(\mathbf{s}, t) + \mathbf{R}(\mathbf{s}, t) \right)
 $$
 
 where $\mathbf{T}_{\text{molt}}$ is a spatially explicit molting and survival transition matrix,
-and $\mathbf{R}(\mathbf{s}, t)$ is larval recruitment from pelagic oceanographic drift.
+and $\mathbf{R}(\mathbf{s}, t)$ is larval recruitment from pelagic oceanographic transport.
 
-## 6.5. Joint Cross-Stage Spatial Coregionalization
-Currently, spatial random effects $\phi_c(s)$ are fitted independently per stage. In reality,
-juvenile and adult spatial distributions exhibit strong negative cross-correlation (cannibalism
-avoidance). Formulating separable Linear Models of Coregionalization (LMC):
+## Joint Cross-Stage Spatial Coregionalization
+Spatial random effects $\phi_c(s)$ are currently fitted independently per stage. In practice,
+juvenile and adult spatial distributions can exhibit negative cross-correlation (e.g., due to
+cannibalism avoidance). Formulating separable Linear Models of Coregionalization (LMC):
 
 $$
 \boldsymbol{\Phi}(\mathbf{s}) = \mathbf{L}_{\text{stage}} \mathbf{w}(\mathbf{s}), \qquad \mathbf{w}(\mathbf{s}) \sim \operatorname{GMRF}(\mathbf{0}, \mathbf{Q}_{\text{spatial}})
 $$
 
-will allow TethysBayes to estimate stage-to-stage spatial repulsion directly from survey data.
+would allow direct estimation of inter-stage spatial covariance from survey data.
 
 ---
 
-# 7. Practical Recommendations & Synthesis
+# Practical Guidelines & Synthesis
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -651,21 +656,22 @@ will allow TethysBayes to estimate stage-to-stage spatial repulsion directly fro
 │   PRIMARY MANAGEMENT OBJECTIVE:                                                        │
 │                                                                                        │
 │   ├── Total Allowable Catch (TAC) & Quota Advice?                                      │
-│   │   └──► Use APPROACH A (Strict mass conservation, exact sub-sample decomposition)   │
+│   │   └──► Use APPROACH A (Mass conservation, conditional sub-sample decomposition)    │
 │   │                                                                                    │
-│   ├── Spatial Conservation, MPAs, Nursery Sanctuaries & Telemetry?                     │
+│   ├── Spatial Conservation, MPAs, Nursery Refugia & Telemetry?                         │
 │   │   └──► Use APPROACH B (Direct stage HSI, Householder ordination, ontogenetic paths)│
 │   │                                                                                    │
 │   └── Multi-Decadal Stock Reconstruction with Dynamic Harvest Control Rules?           │
-│       └──► Use APPROACH A for historical biomass; validate nurseries with APPROACH B   │
+│       └──► Use APPROACH A for historical biomass; evaluate nurseries with APPROACH B   │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The Class-Expanded Demographic Workflow (Approach B) provides marine scientists and fisheries
-managers with an unprecedented toolkit for resolving spatial demographic complexity. By fusing
-continuous differential geometry, Householder-parameterized community ordination, spatiotemporal
-hurdle GMRFs, and directed ontogenetic movement into a modular, out-of-core DuckDB architecture,
-TethysBayes establishes a new benchmark for reproducible, ecologically grounded marine spatial modeling.
+The Class-Expanded Demographic Workflow (Approach B) combines continuous differential geometry,
+Householder-parameterized community ordination, spatiotemporal hurdle GMRFs, and directed
+ontogenetic movement within a modular pipeline backed by JLD2 model bundles and Parquet lakehouse
+tables. This structure supports spatial demographic analysis and habitat delineation while
+maintaining explicit separation between upstream physical fields and downstream stage-specific
+processes.
 
 ---
 

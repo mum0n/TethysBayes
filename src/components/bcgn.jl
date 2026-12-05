@@ -1,43 +1,27 @@
 """
     BCGN <: ComponentModel
 
-A component for a Bipartite Graph Convolutional Network (BCGN), which models a
-latent spatial field on one partition of a bipartite graph using a Gaussian
-Markov Random Field (GMRF) approach. This component is designed for data
-structured on a bipartite graph, where nodes are divided into two disjoint sets,
-and edges only connect nodes from different sets.
-
-# Version
-v1.0.0
+Bipartite Graph Convolutional Network (BCGN) component that models a latent spatial
+field on one partition of a bipartite graph via a Gaussian Markov Random Field (GMRF).
 
 # Mathematical Summary
-The BCGN component models a latent spatial field on one partition of a bipartite
-graph. Given an adjacency matrix \$W\$ for a unipartite graph, the model first
-attempts to find a 2-coloring to partition the graph into two sets, \$V_1\$ and
-\$V_2\$. This results in a bipartite adjacency matrix \$B\$ representing connections
-between the two sets.
+Given an adjacency matrix \$W\$ for a bipartite graph, 2-coloring partitions the vertex
+set into two disjoint sets \$V_1\$ and \$V_2\$ with bipartite incidence matrix \$B\$.
+Spatial dependence among vertices in \$V_1\$ is induced by shared neighbors in \$V_2\$
+through the one-mode projection \$W_{\\text{proj}} = B B^T\$ (with zeroed diagonal).
 
-The spatial correlation for nodes in one partition (e.g., \$V_1\$) is then induced
-by their shared connections in the other partition (\$V_2\$). This is achieved by
-creating a **one-mode projection** of the bipartite graph onto \$V_1\$. The adjacency
-matrix for this projected graph is given by \$W_{\\text{proj}} = B B^T\$.
-
-From this projected adjacency matrix, a standard graph Laplacian is constructed:
+The projected graph Laplacian is:
 \$Q = D_{\\text{proj}} - W_{\\text{proj}}\$
 where \$D_{\\text{proj}}\$ is the diagonal degree matrix of \$W_{\\text{proj}}\$. The latent field
-\$\\phi\$ is then modeled as a GMRF with this precision matrix, scaled by \$\\sigma^2\$:
-\$\\phi \\sim \\mathcal{N}(0, (\\sigma^2 Q)^{-1})\$.
-
-To ensure identifiability against a global intercept, a soft sum-to-zero constraint
-is applied to the latent field.
+\$\\phi\$ is distributed as:
+\$\\phi \\sim \\mathcal{N}(0, (\\sigma^{-2} Q)^{-1})\$
+subject to a sum-to-zero constraint on the null space of \$Q\$.
 
 # Computational Methods
-- `:spectral` (Default, AD-friendly): Uses spectral decomposition of the precision
-  matrix for efficient and AD-compatible sampling.
-- `:cholesky` (AD-friendly): Uses dense Cholesky factorization of the precision
-  matrix. AD-compatible but less efficient than spectral for large graphs.
-- `:cholesky_sparse` (Didactic, Not AD-friendly): Uses sparse Cholesky factorization.
-  Not AD-compatible for gradient-based samplers but retained as a didactic alternative.
+- `:spectral` (default): Spectral decomposition of the projected precision matrix.
+- `:cholesky`: Dense Cholesky factorization of the regularized precision matrix.
+- `:cholesky_sparse`: Sparse Cholesky factorization of the regularized precision matrix.
+- `:marginalized`: Exact analytical marginalization of the latent bipartite field.
 
 # Inputs
 - **Required**:
@@ -46,16 +30,16 @@ is applied to the latent field.
 - **Optional (in `random()` call)**:
   - `sigma`: `UnivariateDistribution`, prior for the marginal standard deviation. Default:
     `Exponential(1.0)`.
-  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`, `:cholesky_sparse`).
-    Default: `:spectral`.
+  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`,
+    `:cholesky_sparse`, `:marginalized`). Default: `:spectral`.
 
 # Outputs (Parameter Names)
-- `sigma_<key>`: The marginal standard deviation of the latent field.
-- `innovations_<key>`: The raw standard normal innovations for the latent field.
+- `sigma_<key>`: Marginal standard deviation of the latent field.
+- `innovations_<key>`: Standard normal innovations for the latent field.
 
 # Key References
 - Kipf, T. N., & Welling, M. (2016). *Semi-supervised classification with graph
-  convolutional networks*. arXiv preprint arXiv:1609.02907.
+  convolutional networks*. arXiv:1609.02907.
 - Rue, H., & Held, L. (2005). *Gaussian Markov Random Fields: Theory and Applications*. CRC Press.
 """
 struct BCGN <: ComponentModel

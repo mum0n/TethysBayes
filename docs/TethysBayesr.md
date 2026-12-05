@@ -1,13 +1,13 @@
 ---
-title: "TethysBayes Command-Line Interface Runner (`TethysBayesr.jl`): Operating Guide & Technical Manual"
+title: "TethysBayes Command-Line Interface Runner (`TethysBayesr.jl`): Operating Guide and Technical Manual"
 format: html
 ---
 
 # TethysBayes Command-Line Interface Runner (`TethysBayesr.jl`)
 
-## 1. Overview
+## Overview
 
-The `TethysBayesr.jl` command-line utility provides a declarative, reproducible, and scriptable interface to the `@tbm` Bayesian Spatio-Temporal Modeling framework. It reads a structured text configuration file (formatted in TOML), resolves environment dependencies, executes user-specified data preprocessing, compiles dynamic Turing probabilistic models, performs MCMC sampling, and persists analytical outputs to high-performance formats: **JLD2** (binary model snapshots for warm-restarts) and **DuckDB** (compressed relational analytical tables).
+The `TethysBayesr.jl` command-line utility provides a declarative, scriptable interface to the `@tbm` Bayesian Spatio-Temporal Modeling framework. It reads a TOML configuration file, resolves environment dependencies, executes data preprocessing, compiles dynamic Turing probabilistic models, runs MCMC sampling, and persists outputs as **JLD2** model snapshots and **Parquet** result tables in the Tethys lakehouse.
 
 ```
                       ┌─────────────────────────────────┐
@@ -19,38 +19,37 @@ The `TethysBayesr.jl` command-line utility provides a declarative, reproducible,
                                        │
                                        ▼
                       ┌─────────────────────────────────┐
-                      │        scripts/TethysBayesr.jl         │
+                      │      scripts/TethysBayesr.jl    │
                       │   - Dynamic package loading     │
-                      │   - User data preprocessing     │
+                      │   - Data preprocessing          │
                       │   - Model compilation & MCMC    │
                       │   - Analytical summary metrics  │
                       └────────┬───────────────┬────────┘
                                │               │
                                ▼               ▼
-                      ┌────────────────┐ ┌──────────────┐
-                      │   Tier 1 JLD2  │ │ Tier 2 DuckDB│
-                      │  Model State   │ │ Relational DB│
-                      │  (.jld2)       │ │ (.duckdb)    │
-                      └────────────────┘ └──────────────┘
+                      ┌────────────────┐ ┌──────────────────┐
+                      │   Model State  │ │ Tethys lakehouse │
+                      │  JLD2 snapshot │ │ Parquet tables   │
+                      └────────────────┘ └──────────────────┘
 ```
 
 ---
 
-## 2. Command-Line Invocation & Options
+## Command-Line Invocation and Options
 
-### 2.1 General Syntax
+### General Syntax
 
 ```bash
 julia --project=. scripts/TethysBayesr.jl <config.toml> [options]
 ```
 
-or using the explicit `--config` option:
+or using the `--config` option:
 
 ```bash
 julia --project=. scripts/TethysBayesr.jl --config=<path_to_config.toml> [options]
 ```
 
-### 2.2 CLI Flags & Options
+### CLI Flags and Options
 
 Command-line options override settings declared in the TOML configuration file:
 
@@ -58,7 +57,7 @@ Command-line options override settings declared in the TOML configuration file:
 | :--- | :--- | :--- | :--- |
 | `--config=<path>` | `-c=<path>` | Path to the TOML configuration file | First positional argument |
 | `--output=<path>` | `-o=<path>` | Destination output file or directory | `[output].path` in TOML |
-| `--format=<fmt>` | `-f=<fmt>` | Output format: `jld2`, `duckdb`, or `both` | `[output].format` in TOML |
+| `--format=<fmt>` | `-f=<fmt>` | Output format: `jld2`, `lakehouse`, or `both` | `[output].format` in TOML |
 | `--samples=<N>` | `-s=<N>` | Number of posterior MCMC iterations | `[sampling].n_samples` (100) |
 | `--warmup=<N>` | `-w=<N>` | Number of warmup / adaptation steps | `[sampling].n_warmup` (50) |
 | `--sampler=<name>`| — | Sampling algorithm: `optimal`, `nuts`, `gibbs`, `mh`, `hmc` | `[sampling].sampler` (`optimal`) |
@@ -69,12 +68,12 @@ Command-line options override settings declared in the TOML configuration file:
 
 ---
 
-## 3. TOML Configuration Specification
+## TOML Configuration Specification
 
-A `TethysBayesr` configuration file is organized into six declarative tables:
+A `TethysBayesr` configuration file is organized into seven declarative tables:
 
-### 3.1 `[metadata]`
-Provides human-readable provenance and documentation stored directly in output files:
+### `[metadata]`
+Records provenance and documentation stored in the output files:
 
 ```toml
 [metadata]
@@ -84,65 +83,63 @@ project = "Scotian Shelf Ecosystem Mapping"
 author = "Jae S. Choi"
 ```
 
-### 3.2 `[environment]`
+### `[environment]`
 Defines run-specific Julia libraries required for the workflow. These packages are dynamically imported into `Main` before data loading or preprocessing begins:
 
 ```toml
 [environment]
-# List of Julia package names to load into the execution runtime
+# Julia package names to load into the execution runtime
 packages = ["RData", "DataFrames", "SpatialData"]
 ```
 
-### 3.3 `[data]`
+### `[data]`
 Specifies the input dataset source, format, and optional spatial geometry dependencies:
 
 ```toml
 [data]
-# Relative or absolute path to the data file (.rda, .rdata, .jld2, .csv, .duckdb)
+# Relative or absolute path to .rda/.rdata, .jld2, .csv, or a lakehouse collection directory
 path = "data/scotian_shelf_bathymetry_subset.rda"
 
-# Object key (for .rda / .jld2) or table name (for .duckdb)
+# Object key for .rda / .jld2 inputs; `table` selects a lakehouse table
 key = "bathy"
+# table = "bathymetry"
 
-# Format indicator: "auto" (detected from extension), "rda", "jld2", "csv", "duckdb"
+# Format indicator: "auto", "rda", "jld2", "csv", or "lakehouse"
 format = "auto"
 
 # Optional path to spatial areal units container (.jld2) for CAR/BYM2/SPDE models
 # au_path = "data/scotian_shelf_areal_units.jld2"
-
-# Optional custom SQL query when reading from DuckDB
-# query = "SELECT plat, plon, z FROM bathymetry_table WHERE z IS NOT NULL"
 ```
 
-### 3.4 `[preprocessing]`
-Enables customized data transformation prior to model compilation and sampling. Multiple preprocessing strategies can be combined and are executed in sequence:
+### `[preprocessing]`
+Configures data transformation prior to model compilation and sampling. Multiple preprocessing strategies can be combined and are executed in sequence:
 
 ```toml
 [preprocessing]
-# 1. Run-specific packages needed specifically for data transformation
+# Run-specific packages needed for data transformation
 packages = ["Statistics"]
 
-# 2. External Julia script: executes with `df_input` in Main and captures `df_output`
+# External Julia script: executes with `df_input` in Main and captures `df_output`
 # script = "scripts/preprocess_bathymetry.jl"
 
-# 3. User-defined function: calls a function already defined in Main on the DataFrame
+# Function already defined in Main applied to the DataFrame
 # transform = "clean_survey_observations"
 
-# 4. Inline Julia expression or block transforming `df`
+# Inline Julia expression or block transforming `df`
 code = "filter(:z => z -> !isnan(z) && z > -1500.0, df)"
 ```
 
-#### Preprocessing Execution Sequence:
-1. If `script` is specified, `df` is assigned to `Main.df_input`, the script is evaluated via `Base.include(Main, script_file)`, and the result is read from `Main.df_output` (or `Main.df_input`).
-2. If `transform` is specified, the named function is retrieved from `Main` and called via `Base.invokelatest(func, df)`.
-3. If `code` is specified, `df` is assigned to `Main.df`, and the code string is evaluated. If it evaluates to a `DataFrame`, it is captured.
+#### Preprocessing Execution Sequence
+- If `script` is specified, `df` is assigned to `Main.df_input`, the script is evaluated via `Base.include(Main, script_file)`, and the result is read from `Main.df_output` (or `Main.df_input`).
+- If `transform` is specified, the named function is retrieved from `Main` and called via `Base.invokelatest(func, df)`.
+- If `code` is specified, `df` is assigned to `Main.df`, and the code string is evaluated. If it evaluates to a `DataFrame`, the returned table replaces `df`.
 
-### 3.5 `[model]`
+### `[model]`
 Defines the symbolic model formula and compilation options:
 
 ```toml
 [model]
-# Model formula using @tbm syntax:
+# Model formula using @tbm syntax
 formula = "likelihood(z, family = gaussian) ~ intercept() + random(plat, plon, model = rff, n_features = 30)"
 
 # Computational flags
@@ -151,7 +148,7 @@ use_gpu = false
 prior_scheme = "pcpriors"  # Options: "pcpriors", "default", "informative"
 ```
 
-### 3.6 `[sampling]`
+### `[sampling]`
 Configures posterior simulation and MCMC convergence parameters:
 
 ```toml
@@ -167,38 +164,38 @@ n_samples = 100       # Number of retained posterior draws
 n_warmup = 50         # Adaptation / warmup iterations
 n_chains = 1          # Number of independent chains
 target_accept = 0.8   # NUTS target acceptance rate
-progress = true       # Display interactive terminal progress bar
+progress = true       # Display terminal progress bar
 ```
 
-### 3.7 `[output]`
+### `[output]`
 Controls persistence destinations, file formats, and storage compression:
 
 ```toml
 [output]
-# Destination path (.jld2 or .duckdb)
-path = "output/scotian_shelf_rff.duckdb"
+# Destination JLD2 file or lakehouse collection directory
+path = "output/scotian_shelf_rff"
 
-# Format: "jld2", "duckdb", or "both"
-format = "duckdb"
+# Format: "jld2", "lakehouse", or "both"
+format = "lakehouse"
 
 # Enable Zstd / native compression
 compress = true
 
-# Optional table name prefix for DuckDB relational export
+# Optional prefix for lakehouse result table names
 table_prefix = "rff_"
 ```
 
 ---
 
-## 4. End-to-End Practical Examples
+## Examples
 
-### 4.1 Example 1: Bathymetry Modeling with DuckDB Export
+### Bathymetry Modeling with Lakehouse Export
 
-**Configuration File (`scripts/config_bathymetry_rff_duckdb.toml`)**:
+**Configuration File (`scripts/tbmr_bathymetry_rff_example_lakehouse.toml`)**:
 ```toml
 [metadata]
-name = "scotian_shelf_rff_duckdb"
-description = "Random Fourier Features (RFF) bathymetry model with DuckDB relational output"
+name = "scotian_shelf_rff_lakehouse"
+description = "Random Fourier Features (RFF) bathymetry model with Parquet lakehouse output"
 project = "Scotian Shelf Ecosystem Mapping"
 author = "Jae S. Choi"
 
@@ -229,68 +226,65 @@ target_accept = 0.8
 progress = true
 
 [output]
-path = "output/scotian_shelf_rff.duckdb"
-format = "duckdb"
+path = "output/scotian_shelf_rff"
+format = "lakehouse"
 compress = true
 table_prefix = "rff_"
 ```
 
 **Execution**:
 ```bash
-julia --project=. scripts/TethysBayesr.jl scripts/config_bathymetry_rff_duckdb.toml
+julia --project=. scripts/TethysBayesr.jl scripts/tbmr_bathymetry_rff_example_lakehouse.toml
 ```
 
 **Output Inspection**:
-The resulting DuckDB database contains normalized relational tables ready for SQL querying or GIS integration:
+The resulting lakehouse collection contains named Parquet tables that can be loaded as DataFrames:
 - `rff_model_metadata`: Model formula, sampler details, and runtime metadata.
 - `rff_metrics`: Model evaluation metrics (RMSE, Pearson $r$, WAIC, $\hat{R}$, ESS).
 - `rff_parameter_stats`: Posterior mean, standard deviations, and credible intervals ($q_{0.025}, q_{0.5}, q_{0.975}$).
 - `rff_predictions`: Denoised latent surfaces ($\mu$), linear predictor ($\eta$), and observation-level intervals.
 
-### 4.2 Example 2: Fast Model Validation (`--no-sample` / `--dry-run`)
+### Model Validation (`--no-sample` / `--dry-run`)
 
-To verify configuration syntax, data accessibility, and model compilation without running expensive MCMC sampling:
+To verify configuration syntax, data accessibility, and model compilation without running MCMC sampling:
 
 ```bash
 # Validates configuration, loads data, and instantiates model without MCMC
 julia --project=. scripts/TethysBayesr.jl scripts/config_bathymetry_rff.toml --no-sample
 
-# Quick dry-run check
+# Dry-run check
 julia --project=. scripts/TethysBayesr.jl scripts/config_bathymetry_rff.toml --dry-run
 ```
 
-### 4.3 Example 3: Overriding Sampling Dimensions via CLI
+### Overriding Sampling Dimensions via CLI
 
-Run production sampling with 1,000 iterations and 500 warmup steps, overriding the TOML defaults:
+Run sampling with 1,000 iterations and 500 warmup steps, overriding the TOML defaults:
 
 ```bash
 julia --project=. scripts/TethysBayesr.jl scripts/config_bathymetry_rff.toml -s=1000 -w=500 --sampler=nuts
 ```
 
-### 4.4 Example 4: Exporting Both JLD2 and DuckDB Simultaneously
+### Exporting JLD2 and Lakehouse Results
 
-Save both the complete model state snapshot for warm-restarts and the relational DuckDB database:
+Save both the model state snapshot for warm restarts and the Parquet result tables:
 
 ```bash
 julia --project=. scripts/TethysBayesr.jl scripts/config_bathymetry_rff.toml --format=both -o=output/scotian_shelf_bundle
 ```
 
 This creates:
-- `output/scotian_shelf_bundle.jld2`: Tier 1 model state snapshot.
-- `output/scotian_shelf_bundle.duckdb`: Tier 2 compressed relational analytics database.
+- `model.jld2`: model state snapshot stored in the lakehouse collection.
+- Named `.parquet` files: model summaries and results in the same collection.
 
 ---
 
-## 5. Troubleshooting & Best Practices
+## Operational Notes
 
-1. **Missing User Packages**:
-   If an environment or preprocessing package is not installed, `TethysBayesr.jl` raises an informative error directing the user to run `Pkg.add("<PackageName>")`.
-
-2. **World-Age Issues in Dynamic Scripts**:
-   The `TethysBayesr.jl` runner utilizes `Base.invokelatest` on model instantiation and sampling boundaries to guarantee seamless execution when dynamic models and user functions are compiled on the fly.
-
-3. **Memory Management on Large Datasets**:
-   For large datasets (e.g. $>100{,}000$ points), consider using continuous spatial approximations like Random Fourier Features (`model = rff`) or NNGP (`model = nngp`) rather than full covariance Gaussian Processes.
-
-4. **DuckDB File Locking**:
-   DuckDB establishes exclusive file locks during write operations. Ensure that external database viewers (e.g. DBeaver or DuckDB CLI) are closed before overwriting an existing database file.
+- **Missing Packages**:
+  If an environment or preprocessing package is not installed, `TethysBayesr.jl` raises an error indicating the required `Pkg.add("<PackageName>")` call.
+- **World-Age Handling in Dynamic Scripts**:
+  The `TethysBayesr.jl` runner uses `Base.invokelatest` across model instantiation and sampling boundaries so dynamically compiled models and transformation functions execute in the current world age.
+- **Memory Management on Large Datasets**:
+  For point datasets with $N > 10^5$, continuous spatial approximations such as Random Fourier Features (`model = rff`) or NNGP (`model = nngp`) avoid the $\mathcal{O}(N^3)$ memory and compute scaling of dense covariance Gaussian Processes.
+- **Lakehouse Collection Paths**:
+  Specify a collection directory (rather than a single database filename) for `lakehouse` output. Relative paths are resolved within the `TethysBayes` lakehouse namespace; absolute paths select an explicit collection directory.

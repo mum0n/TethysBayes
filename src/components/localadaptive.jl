@@ -1,61 +1,51 @@
 """
     LocalAdaptive <: ComponentModel
 
-A component for a Local Adaptive spatial effect. This model combines a global
-smoothing structure (based on a Leroux-style precision matrix) with local,
-cluster-specific mean effects. This allows the model to capture both smooth spatial
-trends and abrupt shifts between distinct spatial regions.
-
-# Version
-v1.0.0
+Locally adaptive spatial CAR component model combining a global Leroux precision
+structure with piecewise-constant, cluster-specific mean offsets to accommodate
+both smooth spatial dependence and regional regime shifts.
 
 # Mathematical Summary
-The `LocalAdaptive` component models a latent spatial field \$\\phi\$ as a non-zero
-mean Gaussian Markov Random Field (GMRF). The mean of the field, \$\\boldsymbol{\\mu}\$,
-is not constant but varies by spatial cluster, while the precision matrix,
-\$\\mathbf{Q}\$, captures global spatial correlation.
+The `LocalAdaptive` component models a latent spatial field \$\\boldsymbol{\\phi}\$ as a
+non-zero-mean Gaussian Markov Random Field (GMRF):
 
-\$\\boldsymbol{\\phi} \\sim \\mathcal{N}(\\boldsymbol{\\mu}, (\\sigma^2 \\mathbf{Q})^{-1})\$
+\$\\boldsymbol{\\phi} \\sim \\mathcal{N}(\\boldsymbol{\\mu}, (\\sigma^{-2} \\mathbf{Q})^{-1})\$
 
-1.  **Mean Structure (\$\\boldsymbol{\\mu}\$)**: The spatial domain is partitioned into \$k\$
-    clusters using k-means on the area centroids. A separate mean effect, \$\\mu_g\$,
-    is estimated for each cluster \$g\$. For any spatial unit \$i\$ belonging to
-    cluster \$g\$, its mean is \$\\mu_i = \\mu_g\$. A sum-to-zero constraint is applied
-    to the cluster means for identifiability.
-
-2.  **Precision Structure (\$\\mathbf{Q}\$)**: The precision matrix is a proper CAR model
-    (Leroux-style), defined as a convex combination of an identity matrix
-    \$\\mathbf{I}\$ and a scaled ICAR precision matrix \$\\mathbf{Q}_{ICAR}\$:
-    \$\\mathbf{Q} = (1-\\rho)\\mathbf{I} + \\rho\\mathbf{Q}_{ICAR}\$
-    This allows the model to smoothly interpolate between unstructured random
-    effects (\$\\rho=0\$) and a fully structured ICAR model (\$\\rho=1\$).
+- **Mean Structure (\$\\boldsymbol{\\mu}\$)**: The \$S\$ spatial units are partitioned into
+  \$k\$ clusters via \$k\$-means clustering on the unit centroids. Each cluster \$g \\in \\{1, \\dots, k\\}\$
+  is assigned a mean offset \$\\mu_g\$ subject to a sum-to-zero constraint
+  (\$\\sum_{g=1}^k \\mu_g = 0\$), and unit \$i\$ belonging to cluster \$g(i)\$ receives mean
+  \$\\mu_i = \\mu_{g(i)}\$.
+- **Precision Structure (\$\\mathbf{Q}\$)**: The precision matrix follows the Leroux CAR
+  specification, interpolating between the identity matrix \$\\mathbf{I}\$ and the scaled
+  ICAR precision matrix \$\\mathbf{Q}_{\\text{ICAR}}\$:
+  \$\\mathbf{Q} = (1 - \\rho)\\mathbf{I} + \\rho\\mathbf{Q}_{\\text{ICAR}}\$
+  for \$\\rho \\in [0, 1]\$.
 
 # Computational Methods
-- `:spectral` (Default, AD-friendly): Regularizes coefficients using a spectral
-  decomposition of the ICAR precision matrix. Recommended for gradient-based samplers.
-- `:cholesky` (AD-friendly): Uses a pre-computed dense Cholesky factorization of the
-  full Leroux precision matrix.
-- `:cholesky_sparse` (Didactic, Not AD-friendly): Uses sparse Cholesky factorization,
-  which is not compatible with most AD backends.
+- `:spectral` (default): Spectral decomposition of \$\\mathbf{Q}_{\\text{ICAR}}\$.
+- `:cholesky`: Dense Cholesky factorization of \$\\mathbf{Q}\$.
+- `:cholesky_sparse`: Sparse Cholesky factorization of \$\\mathbf{Q}\$.
 
 # Inputs
 - **Required**:
   - A spatial index variable (e.g., `region`) passed to `random()`.
   - An adjacency matrix `W` passed as a keyword argument to `@tbm`.
-  - Spatial coordinates (`s_x`, `s_y`) in the data frame for clustering.
+  - Spatial coordinates (`s_x`, `s_y`) in the data frame or `centroids` keyword argument.
 - **Optional (in `random()` call)**:
-  - `n_clusters`: `Int`, the number of spatial clusters to identify. Default: `5`.
-  - `rho`: A `UnivariateDistribution` for the prior on the mixing parameter. Default: `Beta(1,1)`.
-  - `sigma`: A `UnivariateDistribution` for the prior on the overall standard deviation.
-    Default: `Exponential(1.0)`.
-  - `method`: `Symbol`, specifying the computational method. Default: `:spectral`.
+  - `n_clusters`: `Int`, number of spatial clusters. Default: `5`.
+  - `rho`: `UnivariateDistribution`, prior for the mixing parameter. Default: `Beta(1, 1)`.
+  - `sigma`: `UnivariateDistribution` or `Real`, prior or fixed value for the overall
+    standard deviation. Default: `Exponential(1.0)`.
+  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`, `:cholesky_sparse`).
+    Default: `:spectral`.
 
 # Outputs (Parameter Names)
-- `sigma_<key>`: The overall marginal standard deviation.
-- `rho_<key>`: The mixing parameter.
-- `innovations_<key>`: The raw standard normal innovations for the centered spatial effect.
-- `cluster_innovations_<key>`: The raw standard normal innovations for the cluster means.
-- `latent_<key>`: The reconstructed latent spatial field.
+- `sigma_<key>`: Overall marginal standard deviation.
+- `rho_<key>`: Spatial mixing parameter.
+- `innovations_<key>`: Standard normal innovations for the centered spatial field.
+- `cluster_innovations_<key>`: Standard normal innovations for the cluster means.
+- `latent_<key>`: Reconstructed latent spatial field.
 
 # Key References
 - Gelfand, A. E., Schmidt, A. M., Banerjee, S., & Sirmans, C. F. (2005).
@@ -233,7 +223,9 @@ function get_updates(
         return cholesky_code
     elseif m.method == :cholesky_sparse
         return cholesky_sparse_code
-    else; error("Unsupported method '$(m.method)' for LocalAdaptive component."); end
+    else
+        error("Unsupported method '$(m.method)' for LocalAdaptive component.")
+    end
 end
 
 """

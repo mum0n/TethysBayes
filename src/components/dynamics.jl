@@ -1,117 +1,90 @@
 """
     Dynamics <: ComponentModel
 
-A component for embedding mechanistic, process-based models within the `TethysBayes`
-framework. It simulates the evolution of a latent field over space and time
-according to a user-specified differential or difference equation.
-
-# Version
-v1.0.0
+Component for embedding mechanistic spatiotemporal dynamical models within the
+`TethysBayes` hierarchical framework. Evolves a latent field over space and time
+according to discretized differential or difference equations.
 
 # Mathematical Summary
-Dynamics models describe the evolution of a latent field \$N(s, t)\$ over space \$s\$
-and time \$t\$. The state at time \$t\$ is a function of the state at \$t-1\$, often
-including process noise \$\\epsilon(s, t)\$.
+Dynamics models govern the evolution of a latent state \$N(s, t)\$ over spatial unit
+\$s\$ and time step \$t\$ with additive process noise \$\\epsilon(s, t)\$:
 
-1.  **General Form (Implicit Euler Scheme)**:
-    \$N(s, t) = P^{-1} (N(s, t-1) + \\epsilon(s, t))\$
-    where \$P\$ is a propagator matrix (e.g., \$I - \\text{operator} \\cdot \\Delta t\$).
-
-2.  **Advection-Diffusion**:
-    Models transport and spreading. The operator combines an advection term
-    (e.g., \$v \\cdot A\$) and a diffusion term (e.g., \$D \\cdot L\$), where \$A\$ is an
-    advection operator and \$L\$ is the graph Laplacian.
-    \$P = I - v \\cdot A - D \\cdot L\$
-
-3.  **Population Dynamics (Logistic, Delay-Difference, Lotka-Volterra, Leslie Matrix)**:
-    These models describe population changes based on biological processes (growth,
-    mortality, recruitment, competition) and can include exploitation (effort, removal).
-    They are typically formulated as difference equations:
-    \$N(s, t) = N(s, t-1) + \\text{Growth}(N(s, t-1)) - \\text{Exploitation}(N(s, t-1)) +
-      \\epsilon(s, t)\$
-
-    *   **Logistic**: \$N_{t+1} = N_t + r N_t (1 - N_t/K) - C_t\$
-    *   **Delay-Difference**: \$N_{t+1} = (N_t - C_t)e^{-M} + R_{t+1}\$
-    *   **Lotka-Volterra**: Predator-prey or competition dynamics.
-    *   **Leslie Matrix**: Age-structured population dynamics.
+- **Implicit Euler Propagator Scheme**:
+  \$N(s, t) = P^{-1} (N(s, t-1) + \\epsilon(s, t))\$
+  where \$P\$ is a spatial propagator matrix (e.g., \$I - \\text{operator} \\cdot \\Delta t\$).
+- **Advection-Diffusion**:
+  Combines a directed advection operator \$A\$ (with velocity \$v\$) and the graph
+  Laplacian diffusion operator \$L\$ (with diffusivity \$D\$):
+  \$P = I - v \\cdot A - D \\cdot L\$.
+- **Population Dynamics (Logistic, Delay-Difference, Lotka-Volterra, Leslie Matrix)**:
+  Discrete-time difference equations incorporating density-dependent growth, natural
+  mortality, interspecific or age-structured interactions, and harvest removals:
+  \$N(s, t) = N(s, t-1) + \\text{Growth}(N(s, t-1)) - \\text{Exploitation}(N(s, t-1)) + \\epsilon(s, t)\$
+  - **Logistic**: \$N_{t+1} = N_t + r N_t (1 - N_t / K) - C_t\$
+  - **Delay-Difference**: \$N_{t+1} = (N_t - C_t)e^{-M} + R_{t+1}\$
+  - **Lotka-Volterra**: Coupled predator-prey or multi-species competition dynamics.
+  - **Leslie Matrix**: Age-structured projection with density-dependent recruitment.
 
 # Computational Methods
-- **`:explicit` (Default, AD-friendly)**: Uses an explicit Euler time-stepping
-  scheme. This method is fully compatible with automatic differentiation (AD) and
-  thus suitable for gradient-based samplers like NUTS. However, it is only
-  conditionally stable and may require small time steps or strong priors on
-  `velocity` and `diffusion` to prevent numerical instability.
-  The update rule is:
-  `u_t = u_{t-1} + dt * (v*A*u_{t-1} + D*L*u_{t-1})`
-
-- **`:implicit` (Didactic, Not AD-friendly)**: Uses an implicit Euler time-stepping
-  scheme, which is unconditionally stable and often more robust for stiff problems
-  (e.g., high diffusion). This method requires solving a linear system at each
-  time step, which is done via an `lu` decomposition. This decomposition is not
-  differentiable, making this method incompatible with AD. It is retained as a
-  didactic alternative for use with gradient-free samplers.
-  The update rule is:
-  `(I - dt*(v*A + D*L)) * u_t = u_{t-1}`
+- `:explicit` (default): Explicit Euler time-stepping update
+  `u_t = u_{t-1} + dt * (v * A * u_{t-1} + D * L * u_{t-1})`.
+- `:implicit`: Implicit Euler time-stepping update solving the linear system
+  `(I - dt * (v * A + D * L)) * u_t = u_{t-1}` at each step.
 
 # Assumptions
-- The spatial domain is either provided as a graph (`W`) or can be discretized
-  from coordinates into a regular grid.
-- The evolution is deterministic given parameters, with additive process noise.
-- Exploitation data (effort, removal) can be mapped to the spatiotemporal grid.
-
-# Best Use Case
-Modeling ecological population dynamics, disease spread, or other processes where
-mechanistic understanding of change over space and time is critical. It allows
-estimation of physical or biological parameters within a Bayesian framework.
+- The spatial domain is represented by an adjacency matrix `W` or discretized from
+  continuous coordinates onto a regular lattice of resolution `resolution`.
+- State transitions are conditionally deterministic given model parameters, with
+  additive Gaussian process innovations.
+- Exploitation series (`effort`, `removal`) align with the spatiotemporal index grid.
 
 # Inputs
 - **Required**:
   - A spatial index variable (e.g., `s_idx`).
   - A temporal index variable (e.g., `year`).
   - Either an adjacency matrix `W` passed as a keyword argument to `@tbm`, or
-    spatial coordinate variables (e.g., `x_coord`, `y_coord`) for continuous mode.
+    spatial coordinate variables (e.g., `x_coord`, `y_coord`) for grid discretization.
 - **Optional (in `random()` call)**:
-  - `model`: `String`, the specific dynamics model (`"logistic"`, `"advection_diffusion"`,
-    etc.). Default: `"none"`.
+  - `model`: `String`, specific dynamical system (`"logistic"`, `"advection_diffusion"`,
+    `"delay_difference"`, `"lotka_volterra"`, `"leslie_matrix"`,
+    `"generalized_lotka_volterra"`). Default: `"none"`.
   - `velocity`: `UnivariateDistribution`, prior for advection velocity. Default: `Normal(0, 0.5)`.
-  - `diffusion`: `UnivariateDistribution`, prior for diffusion rate. Default: `LogNormal(-1, 1)`.
-  - `sigma`: `UnivariateDistribution`, prior for process noise standard deviation. Default:
+  - `diffusion`: `UnivariateDistribution`, prior for diffusivity. Default: `LogNormal(-1, 1)`.
+  - `sigma`: `UnivariateDistribution`, prior for process innovation standard deviation. Default:
     `Exponential(1.0)`.
-  - `habitat`: `Symbol` or `Vector{Float64}`, a habitat covariate influencing diffusion.
-  - `resolution`: `Int`, grid resolution for continuous mode. Default: `30`.
-  - `method`: `Symbol`, numerical method (`:explicit` or `:implicit`). Default: `:explicit`.
+  - `habitat`: `Symbol` or `Vector{Float64}`, habitat covariate modulating diffusivity.
+  - `resolution`: `Int`, grid dimension for continuous coordinate discretization. Default: `30`.
+  - `method`: `Symbol`, time-integration scheme (`:explicit` or `:implicit`). Default: `:explicit`.
   - `intrinsic_growth_rate`, `carrying_capacity`, `natural_mortality_rate`,
-    `exploitation_rate`, `alpha`, `beta`, `gamma`, `delta`: Priors for biological
-    parameters, depending on the model.
-  - `effort`, `removal`: `Symbol` or `Array`, data for exploitation.
+    `exploitation_rate`, `alpha`, `beta`, `gamma`, `delta`: Priors for biological rate
+    parameters.
+  - `effort`, `removal`: `Symbol` or `Array`, harvest effort or removal series.
   - `spatially_varying_carrying_capacity`, `spatially_varying_intrinsic_growth_rate`,
-    `spatially_varying_rates`: `Bool`, flags for spatially varying parameters.
+    `spatially_varying_rates`: `Bool`, indicators for spatially varying biological parameters.
 
 # Outputs (Parameter Names)
-- `velocity_<key>`: The global advection velocity parameter.
-- `diffusion_<key>`: The base diffusion parameter.
-- `beta_habitat_diffusion_<key>`: The coefficient for the effect of the habitat covariate on
-  diffusion (if `habitat` is provided).
-- `sigma_<key>`: The marginal standard deviation of the movement process.
-- `innovations_<key>`: The latent innovations driving the process.
+- `velocity_<key>`: Global advection velocity parameter.
+- `diffusion_<key>`: Base diffusion parameter.
+- `beta_habitat_diffusion_<key>`: Coefficient for habitat effect on diffusion.
+- `sigma_<key>`: Marginal standard deviation of the process innovations.
+- `innovations_<key>`: Latent process innovations.
 - `r_<key>`, `K_<key>`, `M_nat_<key>`, `q_<key>`, `alpha_<key>`, `beta_<key>`,
-  `gamma_<key>`, `delta_<key>`: Biological parameters, depending on the model.
-- `innovations_predator_<key>`: Innovations for predator population (Lotka-Volterra).
+  `gamma_<key>`, `delta_<key>`: Biological rate parameters.
+- `innovations_predator_<key>`: Predator process innovations (Lotka-Volterra).
 - `log_fecundity_mean_<key>`, `sigma_fecundity_<key>`, `fecundity_raw_<key>`: Fecundity
   parameters (Leslie).
 - `logit_survival_mean_<key>`, `sigma_survival_<key>`, `survival_raw_<key>`: Survival
   parameters (Leslie).
 - `sigma_process_<key>`, `innov_process_<key>`: Process noise parameters (Leslie, GLV).
-- `alpha_raw_<key>`: Raw interaction coefficients (GLV).
-- `log_K_mean_<key>`, `K_raw_<key>`: Spatially varying K parameters.
-- `log_r_mean_<key>`, `r_raw_<key>`: Spatially varying r parameters.
+- `alpha_raw_<key>`: Off-diagonal interaction coefficients (GLV).
+- `log_K_mean_<key>`, `K_raw_<key>`: Spatially varying carrying capacity parameters.
+- `log_r_mean_<key>`, `r_raw_<key>`: Spatially varying growth rate parameters.
 
 # Key References
 - Wikle, C. K. (2003). Hierarchical Bayesian models for predicting the spread of
   ecological processes. *Ecology*, 84(6), 1382-1394.
 - Knorr-Held, L. (2000). Bayesian modelling of inseparable space-time variation
   in disease risk. *Statistical Methods in Medical Research*, 9(3), 205-220.
-- Wikipedia: Population dynamics
 """
 struct Dynamics <: ComponentModel
     model::String
@@ -138,18 +111,13 @@ MODEL_TO_STRUCTURE_MAP[:dynamics] = :spacetime
 """
     get_precomputes(m::Dynamics, M::NamedTuple, mod_data::Dict)::NamedTuple
 
-Performs all data-dependent setup and pre-computation for the `Dynamics` component.
-This function is the main data processing entry point for this component and is
-CPU-only.
+Performs data-dependent setup and operator pre-computation for the `Dynamics` component:
+- **Graph Mode (default)**: Uses the adjacency matrix `W` provided to `@tbm`.
+- **Continuous Mode**: When `W` is not provided, discretizes the spatial domain into a
+  regular lattice of size `resolution x resolution` from coordinate variables.
 
-This function handles two main modes for spatial setup:
-1.  **Graph Mode (Default)**: If an adjacency matrix `W` is provided in the main
-    `@tbm` call, it uses the provided graph structure.
-2.  **Continuous Mode**: If `W` is not provided, it discretizes the domain into a
-    regular grid based on coordinate variables and the `resolution` parameter.
-
-It also processes exploitation data (`effort`, `removal`) into a spatiotemporal
-grid format and computes the necessary operator matrices (`L_template`, `A_template`).
+Processes exploitation series (`effort`, `removal`) onto the `(s_N, t_N)` grid and
+constructs the diffusion Laplacian (`L_template`) and advection (`A_template`) operators.
 """
 function get_precomputes(
     m::Dynamics, M::NamedTuple, mod_data::Dict

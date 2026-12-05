@@ -1,57 +1,47 @@
-# File: c:\home\jae\projects\TethysBayes\src\components\harmonic.jl
+# File: src/components/harmonic.jl
 """
     Harmonic <: ComponentModel
 
-A component model for harmonic temporal effects, capturing periodic patterns using
-sine and cosine waves. This component can model one or more harmonics, each with its
-own amplitude, phase, and potentially its own period.
-
-# Version
-v1.0.0
+Harmonic seasonal component model representing periodic temporal patterns as a
+superposition of sinusoidal waves across one or more harmonic frequencies.
 
 # Mathematical Summary
-The component models a function \\(f(t)\\) as a sum of sinusoids. It supports two
-parameterizations controlled by the `method` field:
+The seasonal function \$f(t)\$ is modeled as a sum of \$N_{\\text{harmonics}}\$ sinusoids
+under two alternative parameterizations controlled by `method`:
 
-1.  **:twocoefficient (default, AD-friendly)**:
-    \$f(t) = \\sum_{k=1}^{N_{harmonics}} \\left( \\beta_{\\cos,k} \\cos\\left(\\frac{2\\pi k
-      t}{P_k}\\right) + \\beta_{\\sin,k} \\sin\\left(\\frac{2\\pi k t}{P_k}\\right)
-      \\right)\$
-    This is the recommended method as it is more efficient for gradient-based MCMC.
-
-2.  **:ampphase (didactic)**:
-    \$f(t) = \\sum_{k=1}^{N_{harmonics}} A_k \\cos\\left(\\frac{2\\pi k t}{P_k} + \\phi_k\\right)\$
-    where \$A_k\$ is the amplitude, \$P_k\$ is the period, and \$\\phi_k\$ is the phase shift.
-    This is retained as a more intuitive, didactic alternative.
+- **`:twocoefficient` (default)**:
+  \$f(t) = \\sum_{k=1}^{N_{\\text{harmonics}}} \\left( \\beta_{\\cos,k} \\cos\\left(\\frac{2\\pi k t}{P_k}\\right) + \\beta_{\\sin,k} \\sin\\left(\\frac{2\\pi k t}{P_k}\\right) \\right)\$
+  Linear in the Fourier coefficients \$(\\beta_{\\cos,k}, \\beta_{\\sin,k})\$.
+- **`:ampphase`**:
+  \$f(t) = \\sum_{k=1}^{N_{\\text{harmonics}}} A_k \\cos\\left(\\frac{2\\pi k t}{P_k} + 2\\pi \\phi_k\\right)\$
+  where \$A_k > 0\$ is the amplitude, \$P_k\$ is the period, and \$\\phi_k \\in [0, 1]\$ is the
+  normalized phase shift.
 
 # Computational Methods
-- `:twocoefficient` (Default, AD-friendly): A two-coefficient (sine and cosine)
-  parameterization that is efficient for gradient-based samplers.
-- `:ampphase` (Didactic, Not AD-friendly): An amplitude-phase parameterization that
-  is more intuitive but can be less efficient for MCMC. Retained for didactic purposes.
+- `:twocoefficient` (default): Two-coefficient sine and cosine parameterization.
+- `:ampphase`: Polar amplitude-phase parameterization.
 
 # Inputs
 - **Required**:
   - A seasonal index variable (e.g., `month`) passed to `random()`.
 - **Optional (in `random()` call)**:
-  - `nharmonics`: `Int`, the number of harmonic terms to include. Default: `1`.
-  - `period`: `Real`, `UnivariateDistribution`, or `Vector`. The period(s) of the
-    cycle(s). If a single value, it applies to all harmonics. If a vector, its
-    length must match `nharmonics`. Default: `12.0`.
+  - `nharmonics`: `Int`, number of harmonic frequency terms. Default: `1`.
+  - `period`: `Real`, `UnivariateDistribution`, or `Vector`. Fundamental period(s) of the
+    cycle(s). If a vector is supplied, its length must equal `nharmonics`. Default: `12.0`.
   - `amplitude`: `UnivariateDistribution`, prior for the amplitude (for `:ampphase`).
     Default: `Exponential(1.0)`.
-  - `phase`: `UnivariateDistribution`, prior for the phase shift (for `:ampphase`).
-    Default: `Beta(1,1)`.
-  - `method`: `Symbol`, computational method (`:twocoefficient` or `:ampphase`).
+  - `phase`: `UnivariateDistribution`, prior for the normalized phase shift (for `:ampphase`).
+    Default: `Beta(1, 1)`.
+  - `method`: `Symbol`, computational parameterization (`:twocoefficient` or `:ampphase`).
     Default: `:twocoefficient`.
 
 # Outputs (Parameter Names)
-- `beta_cos_<key>`: Coefficients for the cosine terms (for `:twocoefficient`).
-- `beta_sin_<key>`: Coefficients for the sine terms (for `:twocoefficient`).
-- `amplitude_<key>`: Amplitudes of the harmonics (for `:ampphase`).
-- `phase_<key>`: Phase shifts of the harmonics (for `:ampphase`).
-- `period_<key>`: The period of the cycle(s), if estimated.
-- `latent_<key>`: The reconstructed latent harmonic effect.
+- `beta_cos_<key>`: Cosine coefficients (for `:twocoefficient`).
+- `beta_sin_<key>`: Sine coefficients (for `:twocoefficient`).
+- `amplitude_<key>`: Harmonic amplitudes (for `:ampphase`).
+- `phase_<key>`: Harmonic phase shifts (for `:ampphase`).
+- `period_<key>`: Fundamental period(s), when modeled as random.
+- `latent_<key>`: Reconstructed harmonic seasonal effect.
 """
 struct Harmonic <: ComponentModel
     nharmonics::Int

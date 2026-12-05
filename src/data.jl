@@ -1083,19 +1083,19 @@ end
     generate_mock_hierarchical_datasets(; seed=42, N_bathy=1000, N_sub=500,
         N_temp_per_year=100, N_hauls_per_year=50, N_crab_per_year=40) -> NamedTuple
 
-Generates a complete multi-tier synthetic marine ecological dataset bundle with independent
-sampling geometries across all 6 tiers:
-1. `bathymetry`: N = 1,000 continuous bathymetric soundings with depth variations.
-2. `substrate`: N = 500 benthic grab stations with log grain size measurements.
-3. `temperature`: N = 1,000 hydrographic CTD casts across 10 years and multiple seasons.
-4. `species_composition`: N = 15,000 trawl haul records across 30 marine fish & invertebrate species.
-5. `snow_crab`: N = 400 survey tows capturing target species biomass and demographics.
-6. `individuals`: Biological sub-sample records (30–50 per positive tow) with columns
-   `tow_id`, `year`, `month`, `s_x`, `s_y`, `carapace_width_mm`, `size_bin` (1–5),
-   `sex` (0=female, 1=male), `maturity` (0=immature, 1=mature). CW is log-normal with
-   a depth/temperature-driven spatial mean mimicking known snow crab growth patterns.
-   Sex is a logistic function of CW (male L50 > female L50). Maturity follows sex-specific
-   logistic ogives (male L50=65 mm, female L50=45 mm).
+Generates a multi-tier synthetic marine ecological dataset bundle with independent
+sampling geometries across all six tiers:
+- `bathymetry`: N = 1,000 continuous bathymetric soundings with depth variations.
+- `substrate`: N = 500 benthic grab stations with log grain size measurements.
+- `temperature`: N = 1,000 hydrographic CTD casts across 10 years and multiple seasons.
+- `species_composition`: N = 15,000 trawl haul records across 30 marine fish & invertebrate species.
+- `snow_crab`: N = 400 survey tows capturing target species biomass and demographics.
+- `individuals`: Biological sub-sample records (30–50 per positive tow) with columns
+  `tow_id`, `year`, `month`, `s_x`, `s_y`, `carapace_width_mm`, `size_bin` (1–5),
+  `sex` (0=female, 1=male), `maturity` (0=immature, 1=mature). Carapace width follows a log-normal distribution with
+  a depth- and temperature-dependent spatial mean.
+  Sex is a logistic function of carapace width (male L50 > female L50). Maturity follows sex-specific
+  logistic ogives (male L50=65 mm, female L50=45 mm).
 
 # Outputs:
 - NamedTuple: `(bathymetry, substrate, temperature, species_composition, snow_crab, individuals)`
@@ -1142,7 +1142,7 @@ function generate_mock_hierarchical_datasets(;
     end
 
     # --------------------------------------------------------------------------
-    # 1. TIER 1: BATHYMETRIC SOUNDINGS
+    # TIER 1: BATHYMETRIC SOUNDINGS
     # --------------------------------------------------------------------------
     bx = rand(rng, Uniform(5.0, 95.0), N_bathy)
     by = rand(rng, Uniform(5.0, 95.0), N_bathy)
@@ -1156,7 +1156,7 @@ function generate_mock_hierarchical_datasets(;
     )
 
     # --------------------------------------------------------------------------
-    # 2. TIER 2: BENTHIC SUBSTRATE SAMPLES
+    # TIER 2: BENTHIC SUBSTRATE SAMPLES
     # --------------------------------------------------------------------------
     sub_x = rand(rng, Uniform(5.0, 95.0), N_sub)
     sub_y = rand(rng, Uniform(5.0, 95.0), N_sub)
@@ -1174,7 +1174,7 @@ function generate_mock_hierarchical_datasets(;
     )
 
     # --------------------------------------------------------------------------
-    # 3. TIER 3: SPATIOTEMPORAL BOTTOM TEMPERATURE (10 Years)
+    # TIER 3: SPATIOTEMPORAL BOTTOM TEMPERATURE (10 Years)
     # --------------------------------------------------------------------------
     years = 2015:2024
     temp_records = DataFrame()
@@ -1198,7 +1198,7 @@ function generate_mock_hierarchical_datasets(;
     df_temperature = temp_records
 
     # --------------------------------------------------------------------------
-    # 4. TIER 4: MULTI-SPECIES COMPOSITION (30 Species)
+    # TIER 4: MULTI-SPECIES COMPOSITION (30 Species)
     # --------------------------------------------------------------------------
     species_list = [
         "Gadus_morhua", "Melanogrammus_aeglefinus", "Pollachius_virens", "Sebastes_fasciatus",
@@ -1265,7 +1265,7 @@ function generate_mock_hierarchical_datasets(;
     df_species_comp = species_records
 
     # --------------------------------------------------------------------------
-    # 5. TIER 5: SNOW CRAB ABUNDANCE & DEMOGRAPHICS (10 Years)
+    # TIER 5: SNOW CRAB ABUNDANCE & DEMOGRAPHICS (10 Years)
     # --------------------------------------------------------------------------
     crab_records = DataFrame()
 
@@ -1321,7 +1321,7 @@ function generate_mock_hierarchical_datasets(;
     df_snow_crab = crab_records
 
     # --------------------------------------------------------------------------
-    # 6. TIER 6: INDIVIDUAL BIOLOGICAL SAMPLING (Carapace Width, Sex, Maturity)
+    # TIER 6: INDIVIDUAL BIOLOGICAL SAMPLING (Carapace Width, Sex, Maturity)
     # --------------------------------------------------------------------------
     # Size bins: [0, 40), [40, 60), [60, 80), [80, 100), [100, Inf) mm CW  (bins 1–5)
     cw_breaks = [0.0, 40.0, 60.0, 80.0, 100.0, Inf]
@@ -1422,7 +1422,7 @@ Topographic slope is evaluated as:
   - `:synthetic` (default): Realistic regional shelf synthesis featuring coastal
     shallows (0–40 m), offshore banks (30–70 m), basins (150–250 m), submarine
     canyons (e.g. The Gully), shelf break (200 m), and continental slope (up to 2500 m).
-  - `filepath::AbstractString`: Path to a local `.nc`, `.tif`, `.csv`, `.duckdb`, or `.jld2` file.
+  - `filepath::AbstractString`: Path to a local `.nc`, `.tif`, `.csv`, or `.jld2` file.
 - `bbox::Tuple{Real, Real, Real, Real}`: Geographic bounding box `(min_lon, max_lon, min_lat, max_lat)`.
 - `grid_resolution::Tuple{Int, Int}`: Regular grid dimensions `(nx, ny)`. Default: `(60, 50)`.
 - `seed::Int`: Random seed for synthetic bathymetric perturbations.
@@ -1604,7 +1604,7 @@ function load_open_bathymetry(;
         end
     end
 
-    # Build regular grid polygon cells for seamless LibGEOS geometric resharding
+    # Build regular grid polygon cells for LibGEOS geometric resharding
     centroids = Tuple{Float64, Float64}[]
     polygons = Vector{Vector{Tuple{Float64, Float64}}}()
     depth_vec = Float64[]
@@ -1770,7 +1770,7 @@ function extract_hydrodynamic_dataset(
     t_sec = time_seconds !== nothing ? Float64(time_seconds) :
             (time_index !== nothing ? Float64(time_index * 3600.0) : 0.0)
 
-    # 1. Ingest from external model or NamedTuple if provided
+    # Ingest from external model or NamedTuple if provided
     if hydro_input isa NamedTuple || hydro_input isa AbstractDict
         get_f(k_list, def) = begin
             for k in k_list
@@ -1800,7 +1800,7 @@ function extract_hydrodynamic_dataset(
             S_mat .= ndims(raw_s) == 2 ? repeat(raw_s, 1, 1, nz) : raw_s[:, :, 1:min(nz, size(raw_s, 3))]
         end
     else
-        # 2. Physics-based synthetic regional shelf circulation
+        # Physics-based synthetic regional shelf circulation
         min_lon, max_lon, min_lat, max_lat = bathy.bbox
         for j in 1:ny
             y_norm = (lats[j] - min_lat) / (max_lat - min_lat)

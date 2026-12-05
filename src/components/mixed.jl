@@ -12,32 +12,30 @@ v1.0.0
 The `Mixed` component models effects that vary across the levels of a grouping
 variable. It supports both simple (uncorrelated) and correlated random effects.
 
-1.  **Simple Random Effects** (e.g., `random(1 | group)`):
-    A single random effect \$\\phi\$ (e.g., an intercept) is modeled for each of the
-    \$G\$ levels of the grouping variable. The structure of these effects is
-    determined by the inner model. For an `IID` inner model, this is:
-    \$\\phi_g \\sim \\mathcal{N}(0, \\sigma^2)\$ for \$g = 1, \\dots, G\$.
+- **Simple Random Effects** (e.g., `random(1 | group)`):
+  A single random effect \$\\phi\$ (e.g., an intercept) is modeled for each of the
+  \$G\$ levels of the grouping variable. The structure of these effects is
+  determined by the inner model. For an `IID` inner model, this is:
+  \$\\phi_g \\sim \\mathcal{N}(0, \\sigma^2)\$ for \$g = 1, \\dots, G\$.
 
-2.  **Correlated Random Effects** (e.g., `random(1 + x | group)`):
-    A vector of \$K\$ random effects, \$\\boldsymbol{\\beta}_g = [\\beta_{0g}, \\beta_{1g},
-      \\dots]^T\$,
-    is modeled for each group level \$g\$. These effects are assumed to be drawn from
-    a multivariate normal distribution with a shared covariance structure:
-    \$\\boldsymbol{\\beta}_g \\sim \\mathcal{N}(\\mathbf{0}, \\Sigma)\$
-    The covariance matrix \$\\Sigma\$ is decomposed into a set of standard deviations
-    \$\\boldsymbol{\\sigma}\$ and a correlation matrix \$\\mathbf{R}\$:
-    \$\\Sigma = \\text{diag}(\\boldsymbol{\\sigma}) \\mathbf{R}
-      \\text{diag}(\\boldsymbol{\\sigma})\$
-    A prior is placed on the Cholesky factor of \$\\mathbf{R}\$ using the `LKJCholesky`
-    distribution. The structure of the effects across group levels (e.g., IID, spatial)
-    is determined by the inner `ComponentModel`.
+- **Correlated Random Effects** (e.g., `random(1 + x | group)`):
+  A vector of \$K\$ random effects, \$\\boldsymbol{\\beta}_g = [\\beta_{0g}, \\beta_{1g},
+    \\dots]^T\$,
+  is modeled for each group level \$g\$. These effects are assumed to be drawn from
+  a multivariate normal distribution with a shared covariance structure:
+  \$\\boldsymbol{\\beta}_g \\sim \\mathcal{N}(\\mathbf{0}, \\Sigma)\$
+  The covariance matrix \$\\Sigma\$ is decomposed into a set of standard deviations
+  \$\\boldsymbol{\\sigma}\$ and a correlation matrix \$\\mathbf{R}\$:
+  \$\\Sigma = \\text{diag}(\\boldsymbol{\\sigma}) \\mathbf{R}
+    \\text{diag}(\\boldsymbol{\\sigma})\$
+  A prior is placed on the Cholesky factor of \$\\mathbf{R}\$ using the `LKJCholesky`
+  distribution. The structure of the effects across group levels (e.g., IID, spatial)
+  is determined by the inner `ComponentModel`.
 
 # Computational Methods (for Correlated Effects)
-- `:spectral` (default): An efficient, AD-safe method using spectral decomposition of
-  the group-level precision matrix.
-- `:cholesky`: An AD-safe didactic alternative using dense Cholesky factorization.
-- `:cholesky_sparse`: A non-AD-safe didactic method using sparse Cholesky
-  factorization, suitable for gradient-free samplers.
+- `:spectral` (default): Spectral decomposition of the group-level precision matrix, compatible with automatic differentiation.
+- `:cholesky`: Dense Cholesky factorization, compatible with automatic differentiation.
+- `:cholesky_sparse`: Sparse Cholesky factorization for gradient-free samplers.
 
 # Inputs
 - **Required**:
@@ -161,11 +159,7 @@ function get_updates(
             if m.method == :spectral
                 latent_field_code = """
                 diag_D = $(p_names.sigma) ./ sqrt.($(inner_hyper_access).L .+ M.noise)
-                # The old code branched on the inner model to decide HOW MANY leading
-                # entries to zero: one for ICAR/Besag/RW1, two for RW2. That count is a
-                # property of the eigen-spectrum, not of the model type, so a disconnected
-                # graph (one null direction per component) was under-deflated and RW2's
-                # two-dimensional null space was hard-coded. Derive it from `L` instead.
+                # Deflate all zero-eigenvalue modes identified from the precision spectrum.
                 _zero_null_modes!(diag_D, $(inner_hyper_access).L)
                 $(p_names.latent_field) = $(inner_hyper_access).U * (diag_D .* $(p_names.innovations))
                 """
@@ -235,8 +229,7 @@ function get_updates(
                 $(common_correlated_code)
                 inner_hyper = $(inner_hyper_access)
                 diag_D = 1.0 ./ sqrt.(abs.(inner_hyper.L) .+ M.noise)
-                # Fixed-count deflation replaced by a tolerance test on the spectrum. The
-                # argument must be the same vector the division used, i.e. `abs.(L)`.
+                # Deflate all zero-eigenvalue modes identified from the precision spectrum.
                 _zero_null_modes!(diag_D, abs.(inner_hyper.L))
                 
                 gamma_matrix = inner_hyper.U * (diag_D .* innovations_matrix)

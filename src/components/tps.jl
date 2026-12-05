@@ -236,8 +236,7 @@ function get_updates(
         let
             $(common_code)
             local diag_D = $(p_names.sigma) ./ sqrt.(hyper.L .+ M.noise)
-            # Zero every null direction: the count depends on the spectrum, and a
-            # disconnected graph has more than one. See _zero_null_modes!.
+            # Deflate all zero-eigenvalue modes identified from the precision spectrum.
             _zero_null_modes!(diag_D, hyper.L)
             local coeffs = hyper.U * (diag_D .* $(p_names.innovations))
             $(p_names.latent_field) = B_basis * coeffs
@@ -419,8 +418,7 @@ function get_effects(
                 if m.method == :spectral
                     U_cpu, L_cpu = hyper.U, hyper.L
                     diag_D = sigma_i ./ sqrt.(L_cpu .+ noise)
-                    # Zero every null direction: the count depends on the spectrum, and a
-                    # disconnected graph has more than one. See _zero_null_modes!.
+                    # Deflate all zero-eigenvalue modes identified from the precision spectrum.
                     _zero_null_modes!(diag_D, L_cpu)
                     coeffs_cpu = U_cpu * (diag_D .* innovations_i)
                 else # :cholesky or :cholesky_sparse

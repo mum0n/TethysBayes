@@ -50,7 +50,7 @@ end
     end
 
     @testset "Vectorized Observation Parameters & Censoring" begin
-        # 1. Vectorized weights
+        # Vectorized weights
         eta_w = [0.1, 0.2, -0.1, 0.5]
         y_w = [1, 2, 0, 3]
         weights = [1.0, 2.0, 0.5, 1.5]
@@ -59,7 +59,7 @@ end
         expected_lp_w = sum(weights[i] * logpdf(Poisson(exp(eta_w[i])), y_w[i]) for i in 1:4)
         @test isapprox(lp_w, expected_lp_w; atol=1e-12)
 
-        # 2. Vectorized trials for Binomial
+        # Vectorized trials for Binomial
         eta_bin = [0.0, 1.0, -1.0]
         trials = [10, 25, 50]
         y_bin = [5, 15, 10]
@@ -69,7 +69,7 @@ end
         expected_bin_lp = sum(logpdf(Binomial(trials[i], p_bin[i]), y_bin[i]) for i in 1:3)
         @test isapprox(lp_bin, expected_bin_lp; atol=1e-12)
 
-        # 3. Vectorized censoring thresholds
+        # Vectorized censoring thresholds
         eta_censor = [1.0, 1.0]
         censor_limits = [10.0, 20.0]
         y_censor = [10.0, 20.0]
@@ -78,10 +78,10 @@ end
         expected_censor_lp = sum(logccdf(Normal(eta_censor[i], 2.0), censor_limits[i]) for i in 1:2)
         @test isapprox(lp_censor, expected_censor_lp; atol=1e-6)
 
-        # 4. Empty array raises ArgumentError
+        # Empty array raises ArgumentError
         @test_throws ArgumentError TethysBayes.TethysBayes_Likelihood(:poisson, eta_w; trial=Int[])
 
-        # 5. Length mismatch raises DimensionMismatch
+        # Length mismatch raises DimensionMismatch
         @test_throws DimensionMismatch TethysBayes.TethysBayes_Likelihood(:poisson, eta_w; weight=[1.0, 2.0])
     end
 
@@ -160,7 +160,7 @@ end
     end
 
     @testset "Censoring Boundary Validation (cl < cu)" begin
-        # 1. Scalar bounds lower >= upper
+        # Scalar bounds lower >= upper
         @test_throws ArgumentError TethysBayes.TethysBayes_Likelihood(
             :gaussian, [1.0]; sigma_y=1.0, censor_lower=100.0, censor_upper=10.0
         )
@@ -168,17 +168,17 @@ end
             :gaussian, [1.0]; sigma_y=1.0, censor_lower=5.0, censor_upper=5.0
         )
 
-        # 2. Vector bounds lower >= upper
+        # Vector bounds lower >= upper
         @test_throws ArgumentError TethysBayes.TethysBayes_Likelihood(
             :gaussian, [1.0, 2.0]; sigma_y=1.0, censor_lower=[1.0, 10.0], censor_upper=[5.0, 8.0]
         )
 
-        # 3. Vector length mismatch
+        # Vector length mismatch
         @test_throws DimensionMismatch TethysBayes.TethysBayes_Likelihood(
             :gaussian, [1.0, 2.0]; sigma_y=1.0, censor_lower=[1.0, 2.0], censor_upper=[5.0, 6.0, 7.0]
         )
 
-        # 4. Valid interval censoring
+        # Valid interval censoring
         lik_valid_censor = TethysBayes.TethysBayes_Likelihood(
             :gaussian, [1.0, 2.0]; sigma_y=1.0, censor_lower=[1.0, 2.0], censor_upper=[5.0, 8.0]
         )
@@ -188,10 +188,7 @@ end
     @testset "N1: truncated counts are ForwardDiff-capable" begin
         using ForwardDiff
 
-        # The hurdle and censoring kernels normalise by a count tail. For Poisson that
-        # normaliser is `logccdf`, which routes through Distributions' `_gammalogcdf` --
-        # Float64-only -- so NUTS/HMC/ADVI all failed with a MethodError while MH worked.
-        # `logpdf` was always AD-capable, which is why only the tail was the problem.
+        # Truncated count normalisers use an AD-compatible log-CDF/log-CCDF evaluation.
         _pois(lam) = TethysBayes.get_dist_ref(
             TethysBayes.get_model_family("poisson"), TethysBayes.TethysBayes_Likelihood("poisson", lam), lam, 1.0, 1)
 

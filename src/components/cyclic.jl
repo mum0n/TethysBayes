@@ -1,52 +1,44 @@
 """
     Cyclic <: ComponentModel
 
-A component model for cyclic temporal effects, typically used for seasonal patterns.
-It implements a first-order cyclic random walk (RW1 on a circle), where the last
-point smoothly connects back to the first. This is a type of Gaussian Markov
-Random Field (GMRF) with a circulant precision matrix.
-
-# Version
-v1.0.0
+Cyclic first-order random walk (RW1 on a circle) component model for periodic or
+seasonal temporal effects, represented as an intrinsic Gaussian Markov Random Field
+(GMRF) with a circulant precision matrix.
 
 # Mathematical Summary
-The cyclic random walk models a latent field \$\\phi\$ where the value at time \$t\$ is
-conditionally dependent on its neighbors, with the first and last points
-considered neighbors. The conditional distribution is:
-\$\\phi_t | \\phi_{-t} \\sim \\mathcal{N}\\left( \\frac{1}{2}(\\phi_{t-1} + \\phi_{t+1}),
-  \\frac{\\sigma^2}{2} \\right)\$
-(indices are taken modulo the period).
+The cyclic random walk models a periodic latent field \$\\phi\$ of period \$P\$ where each
+index \$t \\in \\{1, \\dots, P\\}\$ is conditionally dependent on its two adjacent neighbors
+modulo \$P\$:
+\$\\phi_t \\mid \\phi_{-t} \\sim \\mathcal{N}\\left( \\frac{1}{2}(\\phi_{t-1} + \\phi_{t+1}), \\frac{\\sigma^2}{2} \\right)\$.
 
-The joint precision matrix \$Q\$ is a circulant matrix corresponding to this structure.
-Like the standard RW1, this is an intrinsic GMRF with a rank deficiency of 1, so a
-sum-to-zero constraint is imposed on the latent field for identifiability.
+The joint precision matrix \$Q\$ is a symmetric circulant graph Laplacian with rank
+deficiency 1. A sum-to-zero constraint (\$\\sum_{t=1}^P \\phi_t = 0\$) is imposed for
+identifiability with respect to the global intercept.
 
 # Computational Methods
-- `:spectral` (Default, AD-friendly): Regularizes coefficients using a spectral
-  decomposition of the circulant precision matrix. Recommended for NUTS.
-- `:cholesky` (AD-friendly): Uses a pre-computed dense Cholesky factorization.
-- `:cholesky_sparse` (Didactic, Not AD-friendly): Uses sparse Cholesky factorization,
-  which is not compatible with most AD backends.
+- `:spectral` (default): Spectral decomposition of the circulant precision matrix.
+- `:cholesky`: Dense Cholesky factorization of the regularized precision matrix.
+- `:cholesky_sparse`: Sparse Cholesky factorization of the regularized precision matrix.
+- `:marginalized`: Exact analytical marginalization of the cyclic latent field.
 
 # Inputs
 - **Required**:
   - A seasonal index variable (e.g., `month`) passed to `random()`.
 - **Optional (in `random()` call)**:
-  - `period`: `Int`, the length of the cycle. Must match the number of unique
-    levels in the index variable. Default: `12`.
+  - `period`: `Int`, cycle length matching the number of unique levels in the index
+    variable. Default: `12`.
   - `sigma`: `UnivariateDistribution`, prior for the standard deviation of the
     cyclic effect. Default: `Exponential(1.0)`.
-  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`, `:cholesky_sparse`).
-    Default: `:spectral`.
+  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`,
+    `:cholesky_sparse`, `:marginalized`). Default: `:spectral`.
 
 # Outputs (Parameter Names)
-- `sigma_<key>`: The standard deviation of the cyclic effect.
-- `innovations_<key>`: The raw standard normal innovations for the effect.
+- `sigma_<key>`: Standard deviation of the cyclic effect.
+- `innovations_<key>`: Standard normal innovations for the cyclic effect.
 
 # Key References
 - Rue, H., & Held, L. (2005). *Gaussian Markov Random Fields: Theory and
   Applications*. CRC Press.
-- Wikipedia: Random walk
 """
 struct Cyclic <: ComponentModel
     period::Int

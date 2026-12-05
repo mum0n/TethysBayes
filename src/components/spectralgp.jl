@@ -14,17 +14,17 @@ frequency domain, based on the Wiener-Khinchin theorem. The theorem states that
 the power spectral density (PSD), \$S(\\omega)\$, of a stationary process is the
 Fourier transform of its autocorrelation function (the kernel).
 
-Instead of defining the kernel \$k(s, s')\$ in the spatial domain, we define a
-parametric model for the PSD, \$S(\\omega)\$. For example, the Matern kernel has a known
+Instead of defining the kernel \$k(s, s')\$ in the spatial domain, a
+parametric model is defined for the PSD, \$S(\\omega)\$. For example, the Matérn kernel has a known
 analytical form for its spectral density. The latent field \$f(s)\$ is then
 realized by:
-1.  Sampling the complex Fourier coefficients \$\\tilde{f}(\\omega)\$ from a Gaussian
-    distribution whose variance is given by the PSD:
-    \$\\tilde{f}(\\omega) \\sim \\mathcal{CN}(0, S(\\omega))\$
-2.  Transforming these coefficients back to the spatial domain using the inverse
-    Fast Fourier Transform (iFFT) to get a latent field on a regular grid.
-3.  Using multilinear interpolation to obtain the latent field values at the
-    original, potentially irregular, observation coordinates.
+- Sampling the complex Fourier coefficients \$\\tilde{f}(\\omega)\$ from a Gaussian
+  distribution whose variance is given by the PSD:
+  \$\\tilde{f}(\\omega) \\sim \\mathcal{CN}(0, S(\\omega))\$
+- Transforming these coefficients back to the spatial domain using the inverse
+  Fast Fourier Transform (iFFT) to obtain a latent field on a regular grid.
+- Using multilinear interpolation to obtain the latent field values at the
+  original, potentially irregular, observation coordinates.
 
 This approach is computationally efficient, scaling as \$O(N \\log N)\$ for a grid of
 \$N\$ points, compared to \$O(N^3)\$ for a standard GP.
@@ -152,7 +152,7 @@ function get_updates(
     let
         hyper = spec_registry[:$(key)].hyper
         
-        # 1. Compute the Power Spectral Density (PSD) on the frequency grid
+        # Compute the Power Spectral Density (PSD) on the frequency grid
         S_w = anisotropic_matern_spectral_density(
             hyper.freq_grids,
             $(p_names.sigma),
@@ -161,15 +161,15 @@ function get_updates(
             $(n_dims)
         )
         
-        # 2. Construct complex Fourier coefficients from standard normal innovations
+        # Construct complex Fourier coefficients from standard normal innovations
         innov_reshaped = reshape($(p_names.innovations), $(dims_str))
         f_tilde_complex = complex.(innov_reshaped)
         f_tilde_scaled = f_tilde_complex .* sqrt.(S_w)
 
-        # 3. Transform back to spatial domain using inverse FFT
+        # Transform back to spatial domain using inverse FFT
         latent_field_grid = real.(ifft(f_tilde_scaled)) .* ($(res^(n_dims/2)))
         
-        # 4. Interpolate the grid values to the original observation coordinates
+        # Interpolate the grid values to the original observation coordinates
         itp = linear_interpolation(Tuple(hyper.grid_ranges), latent_field_grid, extrapolation_bc=Interpolations.Flat())
         coords_for_itp = ntuple(d -> hyper.coords[:, d], $(n_dims))
         $(p_names.latent_field) = itp(coords_for_itp...)
@@ -227,8 +227,7 @@ function get_effects(
         nu_name = _find_parameter(p_names, string(v.nu), k, is_multivariate_model)
         innovations_name = _find_parameter(p_names, string(v.innovations), k, is_multivariate_model)
 
-        # Only `sigma` is pinnable here: `length_scale`, `nu` and `innovations` are
-        # `Distribution`-only, so they must come from the chain.
+        # Resolve sigma samples from the chain or a fixed constant.
         sigma_samples_cpu = _resolve_hyper_samples(
             chain, p_names, v.sigma, m.sigma, k, is_multivariate_model, n_samples)
 
@@ -256,7 +255,7 @@ function get_effects(
             current_ls = length_scale_dim > 1 ? ls_samples_cpu[i, :] : ls_samples_cpu[i, 1]
             current_innovations = innovations_samples_cpu[i, :]
             
-            # 1. Compute Power Spectral Density on the CPU
+            # Compute Power Spectral Density on the CPU
             S_w = anisotropic_matern_spectral_density(
                 freq_grids_cpu,
                 current_sigma,
@@ -265,15 +264,15 @@ function get_effects(
                 n_dims
             )
             
-            # 2. Construct complex Fourier coefficients on the CPU
+            # Construct complex Fourier coefficients on the CPU
             innov_reshaped = reshape(current_innovations, fill(res, n_dims)...)
             f_tilde_complex = complex.(innov_reshaped)
             f_tilde_scaled = f_tilde_complex .* sqrt.(S_w)
             
-            # 3. Transform back to spatial domain using inverse FFT on the CPU
+            # Transform back to spatial domain using inverse FFT on the CPU
             latent_field_grid = real.(ifft(f_tilde_scaled)) .* (res^(n_dims/2))
             
-            # 4. Interpolate grid values to original coordinates on the CPU
+            # Interpolate grid values to original coordinates on the CPU
             itp_s = linear_interpolation(Tuple(grid_ranges_cpu), latent_field_grid,
                 extrapolation_bc=Interpolations.Flat())
             for j in 1:N_total_eff

@@ -119,7 +119,7 @@ Ensures automatic differentiation type-stability when allocating intermediate ar
   generated Turing models.
 """
 function _model_float_type(vi)::Type
-    # 1. Check OnlyAccsVarInfo (vi.accs)
+    # Check OnlyAccsVarInfo (vi.accs)
     if hasfield(typeof(vi), :accs)
         try
             accs = getfield(vi, :accs)
@@ -141,7 +141,7 @@ function _model_float_type(vi)::Type
         end
     end
 
-    # 2. Check VarInfo / SimpleVarInfo / UntypedVarInfo (vi.values)
+    # Check VarInfo / SimpleVarInfo / UntypedVarInfo (vi.values)
     if hasfield(typeof(vi), :values)
         try
             vals = getfield(vi, :values)
@@ -168,7 +168,7 @@ function _model_float_type(vi)::Type
         end
     end
 
-    # 3. Check TypedVarInfo (vi.metadata)
+    # Check TypedVarInfo (vi.metadata)
     if hasfield(typeof(vi), :metadata)
         try
             meta = getfield(vi, :metadata)
@@ -185,7 +185,7 @@ function _model_float_type(vi)::Type
         end
     end
 
-    # 4. Check DynamicPPL.float_type
+    # Check DynamicPPL.float_type
     try
         ft = DynamicPPL.float_type(vi)
         if ft !== Union{} && ft !== Any && ft isa Type && ft <: Number
@@ -194,7 +194,7 @@ function _model_float_type(vi)::Type
     catch
     end
 
-    # 5. Check eltype
+    # Check eltype
     try
         et = eltype(vi)
         if et !== Union{} && et !== Any && et isa Type && et <: Number
@@ -357,9 +357,9 @@ Performs data-independent pre-calculations for a component instance.
 
 This method is dispatched on the `ComponentModel` instance and runs after the
 component has been instantiated. It is responsible for:
-1.  Building template matrices (e.g., `Q_template` for GMRFs).
-2.  Computing spectral decompositions (`U`, `L` for AD-friendly sampling).
-3.  Generating fixed basis functions or other static structures.
+- Building template matrices (e.g., `Q_template` for GMRFs).
+- Computing spectral decompositions (`U`, `L` for AD-friendly sampling).
+- Generating fixed basis functions or other static structures.
 
 # Arguments
 - `m`: The `ComponentModel` instance.
@@ -384,8 +384,8 @@ Generates the Turing code string for the component's priors.
 
 This method is dispatched on the `ComponentModel` instance and is responsible for
 producing Julia/Turing code snippets that define:
-1.  Priors for the component's hyperparameters (e.g., `sigma`, `rho`).
-2.  Priors for the component's latent fields (e.g., `raw ~ MvNormal(...)`).
+- Priors for the component's hyperparameters (e.g., `sigma`, `rho`).
+- Priors for the component's latent fields (e.g., `raw ~ MvNormal(...)`).
 
 # Arguments
 - `m`: The `ComponentModel` instance.
@@ -408,8 +408,8 @@ Generates the Turing code string for constructing the component's effect and add
 
 This method is dispatched on the `ComponentModel` instance and is responsible for
 producing Julia/Turing code snippets that define:
-1.  The logic for transforming sampled latent variables into the component's effect.
-2.  Adding this effect to the linear predictor (`eta`).
+- The logic for transforming sampled latent variables into the component's effect.
+- Adding this effect to the linear predictor (`eta`).
 
 # Arguments
 - `m`: The `ComponentModel` instance.
@@ -432,9 +432,9 @@ Reconstructs the component's effect from the MCMC chain's posterior samples for 
   and visualization.
 
 This method is dispatched on the `ComponentModel` instance and is responsible for:
-1.  Extracting relevant parameter samples from the MCMC `chain`.
-2.  Reconstructing the component's contribution to the linear predictor for each sample.
-3.  Returning structured results (e.g., mean, lower, upper credible intervals) of the effect.
+- Extracting relevant parameter samples from the MCMC `chain`.
+- Reconstructing the component's contribution to the linear predictor for each sample.
+- Returning structured results (e.g., mean, lower, upper credible intervals) of the effect.
 
 # Arguments
 - `m`: The `ComponentModel` instance.
@@ -455,11 +455,9 @@ function get_effects end
 # -----------------------------------------------------------------------------
 # Interface contract
 #
-# Every registered component must implement all four of these. They were bare global
-# `function ... end` declarations, so a component missing one only failed later, as a
-# MethodError deep inside model construction, naming the internal call site rather than
-# the component at fault. These helpers turn that into an immediate, component-attributed
-# error.
+# Every registered component must implement the four methods in
+# `COMPONENT_INTERFACE_FUNCTIONS`. Validation at model assembly time verifies
+# completeness across `COMPONENT_TYPE_REGISTRY`.
 # -----------------------------------------------------------------------------
 
 """
@@ -546,13 +544,13 @@ end
 """
     _detect_response_column(df; target_var=nothing, exclude=Symbol[])::Symbol
 
-Automatically identifies the primary numeric response variable column for modeling
+Identifies the primary numeric response variable column for modeling
 or kriging interpolation.
 
 # Process
-1. If `target_var` is explicitly provided, validates and returns it.
-2. If `:z`, `:y`, `:val`, or `:value` exists and is not excluded, selects it.
-3. Otherwise, picks the first numeric column in `df` not contained in `exclude`.
+- If `target_var` is explicitly provided, validates and returns it.
+- If `:z`, `:y`, `:val`, or `:value` exists and is not excluded, selects it.
+- Otherwise, selects the first numeric column in `df` not contained in `exclude`.
 
 # Inputs
 - `df`: Tabular dataset.
@@ -625,12 +623,12 @@ const STANDARD_SPATIAL_UNIT_CANDIDATES = [
 """
     _detect_spatial_unit_column(df; s_idx_var=nothing, allow_nothing=false)::Union{Symbol, Nothing}
 
-Automatically identifies or validates the spatial unit or areal index column in a dataset.
+Identifies or validates the spatial unit or areal index column in a dataset.
 
 # Process
-1. If `s_idx_var` is explicitly specified, validates that it exists in `df` and returns it.
-2. Otherwise, matches against `STANDARD_SPATIAL_UNIT_CANDIDATES`.
-3. If not found and `allow_nothing=false`, raises a descriptive `error`.
+- If `s_idx_var` is explicitly specified, validates that it exists in `df` and returns it.
+- Otherwise, matches against `STANDARD_SPATIAL_UNIT_CANDIDATES`.
+- If not found and `allow_nothing=false`, raises a descriptive `error`.
 
 # Inputs
 - `df`: Tabular dataset.
@@ -695,12 +693,12 @@ const STANDARD_SEASONAL_CANDIDATES = [
 """
     _detect_seasonal_column(df; u_idx_var=nothing, allow_nothing=false)::Union{Symbol, Nothing}
 
-Automatically identifies or validates the seasonal/cyclic index column in a dataset.
+Identifies or validates the seasonal/cyclic index column in a dataset.
 
 # Process
-1. If `u_idx_var` is explicitly specified, validates that it exists in `df` and returns it.
-2. Otherwise, matches against `STANDARD_SEASONAL_CANDIDATES`.
-3. If not found and `allow_nothing=false`, raises a descriptive `error`.
+- If `u_idx_var` is explicitly specified, validates that it exists in `df` and returns it.
+- Otherwise, matches against `STANDARD_SEASONAL_CANDIDATES`.
+- If not found and `allow_nothing=false`, raises a descriptive `error`.
 
 # Inputs
 - `df`: Tabular dataset (`DataFrame`, `NamedTuple`, or table-like object).
@@ -765,12 +763,12 @@ const STANDARD_GROUP_CANDIDATES = [
 """
     _detect_group_column(df; grouping_covariate=nothing, allow_nothing=false)::Union{Symbol, Nothing}
 
-Automatically identifies or validates the grouping or cluster column in a dataset.
+Identifies or validates the grouping or cluster column in a dataset.
 
 # Process
-1. If `grouping_covariate` is explicitly specified, validates that it exists in `df` and returns it.
-2. Otherwise, matches against `STANDARD_GROUP_CANDIDATES`.
-3. If not found and `allow_nothing=false`, raises a descriptive `error`.
+- If `grouping_covariate` is explicitly specified, validates that it exists in `df` and returns it.
+- Otherwise, matches against `STANDARD_GROUP_CANDIDATES`.
+- If not found and `allow_nothing=false`, raises a descriptive `error`.
 
 # Inputs
 - `df`: Tabular dataset (`DataFrame`, `NamedTuple`, or table-like object).
@@ -866,7 +864,7 @@ function _resolve_nested_strata(data, strata_arg; calling_mod::Module = Main)
 
     N_obs = size(data, 1)
 
-    # 1. Direct integer index vector
+    # Direct integer index vector
     if strata_arg isa AbstractVector{<:Integer}
         s_idx = Vector{Int}(strata_arg)
         length(s_idx) == N_obs || throw(DimensionMismatch(
@@ -886,7 +884,7 @@ function _resolve_nested_strata(data, strata_arg; calling_mod::Module = Main)
         )
     end
 
-    # 2. Extract column symbol list
+    # Extract column symbol list
     col_syms = if strata_arg isa Symbol || strata_arg isa AbstractString
         [Symbol(strata_arg)]
     elseif strata_arg isa AbstractVector
@@ -912,7 +910,7 @@ function _resolve_nested_strata(data, strata_arg; calling_mod::Module = Main)
         end
     end
 
-    # 3. Compute marginal factor levels and indices
+    # Compute marginal factor levels and indices
     factor_indices = Dict{Symbol, Vector{Int}}()
     factor_levels = Dict{Symbol, Vector{Any}}()
     factor_dims = Dict{Symbol, Int}()
@@ -926,7 +924,7 @@ function _resolve_nested_strata(data, strata_arg; calling_mod::Module = Main)
         factor_dims[col] = length(u_vals)
     end
 
-    # 4. Compute joint compound strata levels and indices
+    # Compute joint compound strata levels and indices
     if length(col_syms) == 1
         col = col_syms[1]
         s_idx = factor_indices[col]

@@ -129,12 +129,8 @@ function get_priors(
     s_N = spec.hyper.s_N
     K = spec.hyper.K
 
-    # `sigma` is a K-vector (one marginal SD per outcome) and is declared
-    # `Union{UnivariateDistribution, Real}`, so a pinned constant is representable. Calling
-    # `_distribution_to_string` on it raised
-    # `MethodError: no method matching _distribution_to_string(::Float64)`; a scalar prior
-    # also cannot express a K-vector, so the pinned case is emitted as a filled constant of
-    # the right length rather than via `filldist`.
+    # Emit a constant vector when sigma is pinned to a real value, or a product
+    # prior distribution otherwise.
     sigma_prior = if m.sigma isa Real
         "$(p_names.sigma) = fill($(m.sigma), $(K))"
     else

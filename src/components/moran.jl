@@ -15,12 +15,11 @@ The Moran component models a spatial field \$\\phi\$ as a linear combination of 
 eigenvectors of the Moran operator \$\\mathbf{M}\$:
 \$\\boldsymbol{\\phi} = \\mathbf{E} \\boldsymbol{\\beta}\$
 where:
-1.  \$\\mathbf{W}\$ is the spatial adjacency matrix.
-2.  \$\\mathbf{H} = \\mathbf{I} - \\frac{1}{n}\\mathbf{1}\\mathbf{1}^T\$ is a centering matrix.
-3.  The Moran operator is \$\\mathbf{M} = \\mathbf{HWH}\$.
-4.  \$\\mathbf{E}\$ is the matrix whose columns are the eigenvectors of \$\\mathbf{M}\$.
-5.  \$\\boldsymbol{\\beta}\$ is a vector of coefficients, which are given a hierarchical
-    prior: \$\\beta_k \\sim \\mathcal{N}(0, \\sigma^2)\$.
+- \$\\mathbf{W}\$ is the spatial adjacency matrix.
+- \$\\mathbf{H} = \\mathbf{I} - \\frac{1}{n}\\mathbf{1}\\mathbf{1}^T\$ is the centering projection matrix.
+- The Moran operator is \$\\mathbf{M} = \\mathbf{HWH}\$.
+- \$\\mathbf{E}\$ is the matrix whose columns are the eigenvectors of \$\\mathbf{M}\$.
+- \$\\boldsymbol{\\beta}\$ is a vector of coefficients with prior \$\\beta_k \\sim \\mathcal{N}(0, \\sigma^2)\$.
 
 # Computational Methods
 - `:noncentered` (Default, AD-friendly): A non-centered parameterization where coefficients are

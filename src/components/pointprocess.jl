@@ -14,24 +14,24 @@ from which the number of points in a region is assumed to follow a Poisson distr
 
 The component supports the following methods:
 
-1.  **Log-Gaussian Cox Process (`:lgcp`)**:
-    Models the log-intensity as a Gaussian Process (GP):
-    \$\\log(\\lambda(s)) = Z(s)\$, where \$Z(s) \\sim \\mathcal{GP}(\\mu(s), k(s, s'))\$.
-    The number of points in an area \$A\$ is \$N(A) \\sim \\text{Poisson}(\\int_A
-      \\lambda(s) ds)\$.
-    This is implemented by modeling \$Z(s)\$ with a GMRF on a discrete grid.
+- **Log-Gaussian Cox Process (`:lgcp`)**:
+  Models the log-intensity as a Gaussian Process (GP):
+  \$\\log(\\lambda(s)) = Z(s)\$, where \$Z(s) \\sim \\mathcal{GP}(\\mu(s), k(s, s'))\$.
+  The number of points in an area \$A\$ is \$N(A) \\sim \\text{Poisson}(\\int_A
+    \\lambda(s) ds)\$.
+  This is implemented by modeling \$Z(s)\$ with a GMRF on a discrete grid.
 
-2.  **Log-Gamma Cox Process (`:lgmcp`)**:
-    Models the intensity itself as a Gamma-distributed random field. This is often
-    approximated by a Negative Binomial distribution for the counts, where the
-    dispersion parameter is learned.
+- **Log-Gamma Cox Process (`:lgmcp`)**:
+  Models the intensity itself as a Gamma-distributed random field. This is often
+  approximated by a Negative Binomial distribution for the counts, where the
+  dispersion parameter is learned.
 
-3.  **Shot-Noise Cox Process (`:sncp`)**:
-    Models the intensity as the sum of kernel functions centered at a set of latent
-    "parent" points:
-    \$\\lambda(s) = \\sum_{i=1}^{N_p} A_i k(s, c_i; \\ell)\$
-    where \$c_i\$ are the parent locations, \$A_i\$ are their amplitudes, and \$k\$ is a kernel
-    with length_scale \$\\ell\$.
+- **Shot-Noise Cox Process (`:sncp`)**:
+  Models the intensity as the sum of kernel functions centered at a set of latent
+  "parent" points:
+  \$\\lambda(s) = \\sum_{i=1}^{N_p} A_i k(s, c_i; \\ell)\$
+  where \$c_i\$ are the parent locations, \$A_i\$ are their amplitudes, and \$k\$ is a kernel
+  with length_scale \$\\ell\$.
 
 # Inputs
 - **Required**:
@@ -56,13 +56,7 @@ struct PointProcess <: ComponentModel
     method::Symbol
     # Common for LGCP/LGMCP
     inner_model::Union{ComponentModel, Nothing}
-    # LGCP
-    # The prior fields accept a `Real` as well as a Distribution (and `Nothing`), so a
-    # hyperparameter can be pinned to a constant. `_prior_or_constant` turns a Real into
-    # `name = value` rather than a prior, and the struct field must accept it or the model
-    # fails to build with a `convert` MethodError naming the struct. `Union{..., Nothing}`
-    # alone cannot represent a fixed value, which is why `sigma=1.0` was rejected. Same
-    # class as the `FITC` and `NetworkFlow` fixes.
+    # LGCP: allow either a prior distribution or a fixed real constant
     sigma::Union{UnivariateDistribution, Real, Nothing}
     # LGMCP
     shape::Union{UnivariateDistribution, Real, Nothing}
@@ -180,11 +174,8 @@ function get_priors(m::PointProcess, spec::NamedTuple, arch::String, outcome_idx
         push!(priors_list, "$(p_names.parent_locs_x) ~ filldist(Uniform($(bounds.x_min), $(bounds.x_max)), $(n_parents_str))")
         push!(priors_list, "$(p_names.parent_locs_y) ~ filldist(Uniform($(bounds.y_min), $(bounds.y_max)), $(n_parents_str))")
         push!(priors_list, "$(_prior_or_constant(p_names.length_scale, m.length_scale))")
-        # `amplitude` is a per-parent vector of length `n_parents`, so it cannot use
-        # `_prior_or_constant` (which emits a scalar binding). A pinned amplitude is therefore
-        # emitted as a filled constant of the right length. Calling
-        # `_distribution_to_string` on a Real would raise `MethodError: no method matching
-        # _distribution_to_string(::Float64)`, the same trap as the `FITC` length scale.
+        # Emit a constant vector when amplitude is pinned to a real value, or a product
+        # prior distribution otherwise.
         amplitude_prior = if m.amplitude isa Real
             "$(p_names.amplitude) = fill($(m.amplitude), $(n_parents_str))"
         else

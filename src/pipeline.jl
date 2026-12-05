@@ -16,25 +16,25 @@ processes operating at distinct observational scales, data densities, and geomet
 - **Tier 5 (Target Species / Focal Assessment)**: Management area or fine master mesh \$G_{\\text{master}}\$.
 
 ### Information Transfer & Network Resharding:
-1. **Continuous-to-Discrete Evaluation**:
-   For continuous models (\$f(\\mathbf{s})\$), the posterior mean and variance are evaluated
-   directly at the target network's coordinates \$\\mathbf{s}_j \\in V_{\\text{dest}}\$:
-   \$\\hat{z}(\\mathbf{s}_j) = \\mathbb{E}[f(\\mathbf{s}_j) \\mid \\mathcal{D}], \\quad \\hat{\\sigma}^2(\\mathbf{s}_j) = \\text{Var}(f(\\mathbf{s}_j) \\mid \\mathcal{D})\$
-2. **Discrete Mesh-to-Mesh Transfer (Area / Distance Weighting)**:
-   For fields defined on areal units \$V_{\\text{src}} = \\{A_1, \\dots, A_m\\}\$ transferred to
-   \$V_{\\text{dest}} = \\{B_1, \\dots, B_n\\}\$, the transfer matrix \$P \\in \\mathbb{R}^{n \\times m}\$ satisfies:
-   \$P_{j, i} = \\frac{\\text{Area}(B_j \\cap A_i)}{\\text{Area}(B_j)}, \\quad \\sum_i P_{j, i} = 1\$
-   \$\\mathbf{u}_{\\text{dest}} = P \\mathbf{u}_{\\text{src}}, \\quad \\text{Var}(\\mathbf{u}_{\\text{dest}}) = P \\text{Cov}(\\mathbf{u}_{\\text{src}}) P^\\top\$
-3. **Master Network Harmonization**:
-   Upon pipeline completion, all upstream physical, sediment, oceanographic, and community
-   covariates are resharded and joined onto \$G_{\\text{master}}\$, populating DuckDB relational
-   tables and exporting GIS GeoJSON files.
+- **Continuous-to-Discrete Evaluation**:
+  For continuous models (\$f(\\mathbf{s})\$), the posterior mean and variance are evaluated
+  directly at the target network's coordinates \$\\mathbf{s}_j \\in V_{\\text{dest}}\$:
+  \$\\hat{z}(\\mathbf{s}_j) = \\mathbb{E}[f(\\mathbf{s}_j) \\mid \\mathcal{D}], \\quad \\hat{\\sigma}^2(\\mathbf{s}_j) = \\text{Var}(f(\\mathbf{s}_j) \\mid \\mathcal{D})\$
+- **Discrete Mesh-to-Mesh Transfer (Area / Distance Weighting)**:
+  For fields defined on areal units \$V_{\\text{src}} = \\{A_1, \\dots, A_m\\}\$ transferred to
+  \$V_{\\text{dest}} = \\{B_1, \\dots, B_n\\}\$, the transfer matrix \$P \\in \\mathbb{R}^{n \\times m}\$ satisfies:
+  \$P_{j, i} = \\frac{\\text{Area}(B_j \\cap A_i)}{\\text{Area}(B_j)}, \\quad \\sum_i P_{j, i} = 1\$
+  \$\\mathbf{u}_{\\text{dest}} = P \\mathbf{u}_{\\text{src}}, \\quad \\text{Var}(\\mathbf{u}_{\\text{dest}}) = P \\text{Cov}(\\mathbf{u}_{\\text{src}}) P^\\top\$
+- **Master Network Harmonization**:
+  Upon pipeline completion, all upstream physical, sediment, oceanographic, and community
+  covariates are resharded and joined onto \$G_{\\text{master}}\$, persisting Parquet tables
+  in the Tethys lakehouse and exporting GIS GeoJSON files.
 
 Version: v1.0.0
 """
 
 # ==============================================================================
-# SECTION 1: SPATIAL NETWORK RESHARDING & TRANSFER OPERATORS
+# SPATIAL NETWORK RESHARDING & TRANSFER OPERATORS
 # ==============================================================================
 
 """
@@ -211,7 +211,7 @@ function compute_network_transfer_matrix(
         end
     end
 
-    # 2. Centroid Inverse Distance Weighting (k-d Tree Fallback)
+    # Centroid Inverse Distance Weighting (k-d Tree Fallback)
     src_coords = hcat([[c[1], c[2]] for c in src_cents]...)
     dest_coords = hcat([[c[1], c[2]] for c in dest_cents]...)
 
@@ -327,23 +327,10 @@ function reshard_spatial_field(
         end
 
         mean_resharded = Vector{Float64}(P * nt_or_summary.mean)
-        # Propagate the SD through the SAME aggregation that produced the mean.
-        #
-        # The mean is a weighted average of fine cells, so its variance is
-        #     Var(P * x) = diag(P * Cov(x) * P')
-        # and using only the marginal variances gives the diagonal approximation
-        #     Var ~ diag(P * Diagonal(std.^2) * P')
-        #
-        # The previous code computed `sqrt.(P * (std.^2))`, which is wrong twice over: it
-        # omits the trailing P' (so cross-covariances are ignored entirely) and it treats
-        # the aggregation as a SUM rather than an average. For a coarse cell averaging k
-        # independent fine cells the truth is sd/sqrt(k), and the old formula returned sd --
-        # overstating by exactly sqrt(k). Measured: k=4 gave 1.0 where the truth is 0.5, a
-        # 100% overstatement; k=100 would be 10x. See `scripts/_verify_ar1_reshard.jl`.
-        #
-        # The cross-covariance term is genuinely absent, so this remains an approximation
-        # for a spatially correlated field -- exact under independence. The `:samples` path
-        # above reshards actual draws and is exact either way.
+        # Linear aggregation variance propagation under a diagonal covariance approximation:
+        # Var(P * x) = diag(P * Cov(x) * P') ≈ diag(P * Diagonal(std.^2) * P').
+        # Exact under cell independence; for spatially correlated fields, mode = :samples
+        # propagates cross-covariances directly via posterior draws.
         sd_resharded = Vector{Float64}(sqrt.(diag(
             Matrix{Float64}(P) * Diagonal(Float64.(nt_or_summary.std) .^ 2) * Matrix{Float64}(P)')))
         z_crit = quantile(Normal(0.0, 1.0), 1.0 - alpha / 2.0)
@@ -406,7 +393,7 @@ function reshard_spatial_field(
 end
 
 # ==============================================================================
-# SECTION 2: DECLARATIVE PIPELINE ORCHESTRATOR ENGINE
+# DECLARATIVE PIPELINE ORCHESTRATOR ENGINE
 # ==============================================================================
 
 """
@@ -456,7 +443,7 @@ end
 """
     PipelineResult
 
-Complete execution artifacts, multi-tier models, chains, relational DuckDB database,
+Complete execution artifacts, multi-tier models, chains, lakehouse path,
 and harmonized master datasets produced by `TethysBayes_pipeline`.
 """
 struct PipelineResult
@@ -468,43 +455,45 @@ struct PipelineResult
     tier_networks::Dict{Symbol, Union{NamedTuple, Nothing}}
     master_au::NamedTuple
     master_summary::DataFrame
-    duckdb_path::String
+    lakehouse_path::String
 end
 
 # ==============================================================================
-# SECTION 3: PUBLIC API (`TethysBayes_pipeline`)
+# PUBLIC API (`TethysBayes_pipeline`)
 # ==============================================================================
 
 """
-    TethysBayes_pipeline(tiers...; master_au=nothing, duckdb_path=":memory:", jld2_path=nothing, geojson_path=nothing, verbose=true)
+    TethysBayes_pipeline(tiers...; master_au=nothing, lakehouse_path="pipeline_runs/latest", jld2_path=nothing, geojson_path=nothing, verbose=true)
 
 Executes a multi-tier Bayesian Spatio-Temporal Model (TethysBayes) hierarchical pipeline
 with automated network resharding, Errors-in-Variables (EIV) uncertainty propagation,
-DuckDB relational persistence, and master network harmonization.
+Tethys lakehouse persistence, and master network harmonization.
 
 # Arguments
 - `tiers...`: Pairs of `:tier_name => (formula=..., data=..., [au=...], [W=...], ...)`
 - `master_au::NamedTuple`: The master spatial network / partition for final harmonization.
   If `nothing`, defaults to the network of the final tier.
-- `duckdb_path::String`: File path to DuckDB database (or `":memory:"`).
+- `lakehouse_path::Union{AbstractString, Nothing}`: Relative path within the TethysBayes lakehouse namespace. Pass `nothing` to disable persistence.
 - `jld2_path::Union{String, Nothing}`: Optional file path to persist complete pipeline state.
 - `geojson_path::Union{String, Nothing}`: Optional file path to export harmonized master GIS GeoJSON.
 - `verbose::Bool`: Whether to print progress diagnostics (default: `true`).
 
 # Returns
-A `PipelineResult` object containing all models, chains, derivatives, DuckDB tables, and
+A `PipelineResult` object containing all models, chains, derivatives, the lakehouse path, and
 the unified master summary DataFrame.
 """
 function TethysBayes_pipeline(
     tiers::Pair{Symbol, <:NamedTuple}...;
     master_au::Union{NamedTuple, Nothing}=nothing,
-    duckdb_path::AbstractString=":memory:",
+    lakehouse_path::Union{AbstractString, Nothing}="pipeline_runs/latest",
     jld2_path::Union{AbstractString, Nothing}=nothing,
     geojson_path::Union{AbstractString, Nothing}=nothing,
     verbose::Bool=true
 )
     tier_specs = [PipelineTierSpec(p.first, p.second) for p in tiers]
     n_tiers = length(tier_specs)
+    storage_root = isnothing(lakehouse_path) ? nothing :
+        _resolve_bayes_lakehouse_path(lakehouse_path; create = true)
 
     if n_tiers == 0
         error("TethysBayes_pipeline requires at least one modeling tier.")
@@ -522,7 +511,7 @@ function TethysBayes_pipeline(
         println("\n==============================================================================")
         println("  TethysBayes HIERARCHICAL MODULAR DAG PIPELINE ORCHESTRATOR")
         println("  Tiers: $(join([string(t.name) for t in tier_specs], " -> "))")
-        println("  DuckDB: $(duckdb_path)")
+        println("  Tethys lakehouse: $(something(storage_root, "disabled"))")
         println("==============================================================================\n")
     end
 
@@ -543,7 +532,7 @@ function TethysBayes_pipeline(
             cur_W = cur_au.W
         end
 
-        # 1. Propagate Upstream Covariates (EIV & Predictions)
+        # Propagate Upstream Covariates (EIV & Predictions)
         for (prev_name, prev_pred_df) in tier_predictions
             # Check if any column or tier name is referenced in formula
             val_col = Symbol("$(prev_name)_mean")
@@ -592,7 +581,7 @@ function TethysBayes_pipeline(
 
 
 
-        # 2. Fit Model & Sample Posterior
+        # Fit Model & Sample Posterior
         
         # wrap in trampoline
         
@@ -616,7 +605,7 @@ function TethysBayes_pipeline(
         results[t_name] = res_tier
         tier_networks[t_name] = cur_au
 
-        # 3. Compute Surface Derivatives if requested
+        # Compute Surface Derivatives if requested
         if !isempty(spec.derivatives)
             cur_xy = try _detect_xy_columns(cur_df) catch; nothing end
             coords_query = if !isnothing(cur_xy)
@@ -638,7 +627,7 @@ function TethysBayes_pipeline(
             end
         end
 
-        # 4. Generate Predictions DataFrame for Downstream Sharing
+        # Generate Predictions DataFrame for Downstream Sharing
         pred_df = copy(cur_df)
         pred_res = predict(m_tier, chn_tier, cur_df)
         pred_df[!, Symbol("$(t_name)_mean")] = pred_res.predictions_denoised.mean
@@ -671,16 +660,14 @@ function TethysBayes_pipeline(
             end
         end
 
-        # 5. Persist Tier Results to DuckDB Table
-        table_name = "tier_$(t_idx)_$(t_name)"
-        if duckdb_path != ":memory:" && !isempty(duckdb_path)
-            export_posterior_samples_to_duckdb(
-                duckdb_path, chn_tier, m_tier;
+        # Persist each tier's posterior draws as a lakehouse Parquet table.
+        if storage_root !== nothing
+            table_name = "tier_$(t_idx)_$(t_name)"
+            save_posterior_samples(
+                storage_root, chn_tier, m_tier;
                 table_name = table_name, overwrite = true
             )
-            if verbose
-                println("  Saved to DuckDB table: $(table_name)")
-            end
+            verbose && println("  Saved posterior samples to lakehouse table: $(table_name)")
         end
     end
 
@@ -752,17 +739,8 @@ function TethysBayes_pipeline(
         end
     end
 
-    # Save harmonized master summary to DuckDB
-    if duckdb_path != ":memory:" && !isempty(duckdb_path)
-        db = DuckDB.DB(duckdb_path)
-        con = DuckDB.connect(db)
-        try
-            _write_df_to_duckdb(con, master_df, "master_harmonized_summary", true)
-        finally
-            DuckDB.disconnect(con)
-            
-            
-        end
+    if storage_root !== nothing
+        write_tier_table!(storage_root, master_df, "master_harmonized_summary")
     end
 
     # Export GeoJSON if requested
@@ -772,7 +750,10 @@ function TethysBayes_pipeline(
 
     # Save JLD2 bundle if requested
     if !isnothing(jld2_path)
-        JLD2.jldsave(jld2_path;
+        state_path = _resolve_bayes_lakehouse_path(jld2_path)
+        endswith(lowercase(state_path), ".jld2") || (state_path *= ".jld2")
+        mkpath(dirname(state_path))
+        JLD2.jldsave(state_path;
             models=models, chains=chains, results=results,
             derivatives=derivatives, master_summary=master_df, master_au=final_master_au
         )
@@ -795,6 +776,6 @@ function TethysBayes_pipeline(
         tier_networks,
         final_master_au,
         master_df,
-        duckdb_path
+        something(storage_root, "")
     )
 end

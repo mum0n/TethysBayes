@@ -21,7 +21,7 @@ using Distributions
 using Turing
 using Random
 using Dates
-using DuckDB
+
 using Plots
 
 _sample(m, args...; kwargs...) = Base.invokelatest(sample, m, args...; kwargs...)
@@ -31,7 +31,7 @@ _predict(m, args...; kwargs...) = Base.invokelatest(TethysBayes.predict, m, args
 
 
 # ==============================================================================
-# SECTION 1: CONFIGURATION & PIPELINE SPECIFICATION
+# CONFIGURATION & PIPELINE SPECIFICATION
 # ==============================================================================
 
 """
@@ -117,7 +117,7 @@ function get_demographic_pipeline_spec(
 end
 
 # ==============================================================================
-# SECTION 2: DATA PREPARATION & RECTANGULAR TOW EXPANSION
+# DATA PREPARATION & RECTANGULAR TOW EXPANSION
 # ==============================================================================
 
 """
@@ -129,10 +129,10 @@ Expands tow-level catch records into a balanced, rectangular table with one row 
 tow and demographic class.
 
 # Functional Stage Classification (`scheme = :functional_stages`)
-1. `:immature_juvenile`: Carapace width < 60 mm, immature (male or female).
-2. `:adolescent_male`: Male, Carapace width 60–94 mm, immature / adolescent.
-3. `:mature_female`: Female, mature (spawning stock & egg-bearing potential).
-4. `:commercial_male`: Male, Carapace width ≥ 95 mm, mature (commercial legal size).
+- `:immature_juvenile`: Carapace width < 60 mm, immature (male or female).
+- `:adolescent_male`: Male, Carapace width 60–94 mm, immature / adolescent.
+- `:mature_female`: Female, mature (spawning stock & egg-bearing potential).
+- `:commercial_male`: Male, Carapace width ≥ 95 mm, mature (commercial legal size).
 
 # Fine Bins Classification (`scheme = :fine_bins`)
 Creates `L × 2 × 2` classes for all size bin × sex × maturity combinations.
@@ -215,7 +215,7 @@ function expand_tows_to_demographic_classes(
     n_stages = length(stages)
     total_rows = n_tows * n_stages
 
-    # Pre-allocate column vectors for high-speed construction
+    # Pre-allocate column vectors
     tow_ids_col      = Vector{String}(undef, total_rows)
     years_col        = Vector{Int}(undef, total_rows)
     months_col       = Vector{Int}(undef, total_rows)
@@ -277,28 +277,28 @@ function expand_tows_to_demographic_classes(
 end
 
 # ==============================================================================
-# SECTION 3: MODULAR SEGMENT RUNNERS
+# MODULAR SEGMENT RUNNERS
 # ==============================================================================
 
 """
-    run_tier1_depth(df_bathy, au_sub, au_temp, au_master, db_dir, db_path; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
+    run_tier1_depth(df_bathy, au_sub, au_temp, au_master, bundle_dir, lakehouse_path; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
 
 Step 2: Fits Tier 1 Continuous Bathymetry surface and evaluates analytical derivatives.
 """
 function run_tier1_depth(
     df_bathy::DataFrame, au_sub, au_temp, au_master,
-    db_dir::AbstractString, db_path::AbstractString;
+    bundle_dir::AbstractString, lakehouse_path::AbstractString;
     opts::DemographicPipelineOptions = DemographicPipelineOptions(),
     force::Bool = false
 )::NamedTuple
     tier_id = "tier1_depth"
     traits = compute_data_traits(df_bathy)
-    bundle_path = joinpath(db_dir, "tier1_depth")
+    bundle_path = joinpath(bundle_dir, "tier1_depth")
 
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, String[])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, String[])
         @info "  ✓ [CACHE] Tier 1 Bathymetry is up-to-date. Loading persisted model bundle..."
         bundle = load_TethysBayes_model(bundle_path * ".jld2")
-        tier1_tbl = read_tier_table(db_path, "tier1_depth_predictions")
+        tier1_tbl = read_tier_table(lakehouse_path, "tier1_depth_predictions")
         return (model=bundle.model, chain=bundle.chain, table=tier1_tbl, status=:CACHED)
     end
 
@@ -327,11 +327,11 @@ function run_tier1_depth(
         curv_mean   = pred_depth_master.summary.profile_curv_mean,
         bpi_10_mean = pred_depth_master.summary.bpi_r10_0_mean
     )
-    write_tier_table!(db_path, tier1_table, "tier1_depth_predictions")
+    write_tier_table!(lakehouse_path, tier1_table, "tier1_depth_predictions")
     save_TethysBayes_bundle(bundle_path, m_depth, chn_depth, res_depth)
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
         tier_name = "Tier 1: Bathymetry",
         status = "COMPLETED",
@@ -346,24 +346,24 @@ function run_tier1_depth(
 end
 
 """
-    run_tier2_substrate(df_sub, au_sub, au_master, m_depth, chn_depth, db_dir, db_path; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
+    run_tier2_substrate(df_sub, au_sub, au_master, m_depth, chn_depth, bundle_dir, lakehouse_path; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
 
 Step 3: Fits Tier 2 Sediment Substrate model with EIV and transfers spatial fields.
 """
 function run_tier2_substrate(
     df_sub::DataFrame, au_sub, au_master,
-    m_depth, chn_depth, db_dir::AbstractString, db_path::AbstractString;
+    m_depth, chn_depth, bundle_dir::AbstractString, lakehouse_path::AbstractString;
     opts::DemographicPipelineOptions = DemographicPipelineOptions(),
     force::Bool = false
 )::NamedTuple
     tier_id = "tier2_substrate"
     traits = compute_data_traits(df_sub)
-    bundle_path = joinpath(db_dir, "tier2_substrate")
+    bundle_path = joinpath(bundle_dir, "tier2_substrate")
 
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, ["tier1_depth"])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, ["tier1_depth"])
         @info "  ✓ [CACHE] Tier 2 Substrate is up-to-date. Loading persisted model bundle..."
         bundle = load_TethysBayes_model(bundle_path * ".jld2")
-        tier2_tbl = read_tier_table(db_path, "tier2_substrate_predictions")
+        tier2_tbl = read_tier_table(lakehouse_path, "tier2_substrate_predictions")
         return (model=bundle.model, chain=bundle.chain, table=tier2_tbl, status=:CACHED)
     end
 
@@ -407,11 +407,11 @@ function run_tier2_substrate(
         pred_lower = resharded_sub_master.lower,
         pred_upper = resharded_sub_master.upper
     )
-    write_tier_table!(db_path, tier2_table, "tier2_substrate_predictions")
+    write_tier_table!(lakehouse_path, tier2_table, "tier2_substrate_predictions")
     save_TethysBayes_bundle(bundle_path, m_sub, chn_sub, res_sub; au=au_sub)
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
         tier_name = "Tier 2: Sediment Substrate",
         status = "COMPLETED",
@@ -426,24 +426,24 @@ function run_tier2_substrate(
 end
 
 """
-    run_tier3_temperature(df_temp, au_temp, au_master, m_depth, chn_depth, db_dir, db_path; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
+    run_tier3_temperature(df_temp, au_temp, au_master, m_depth, chn_depth, bundle_dir, lakehouse_path; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
 
 Step 4: Fits Tier 3 Oceanographic Temperature (BYM2 ⊗ AR1) with harmonic seasonality.
 """
 function run_tier3_temperature(
     df_temp::DataFrame, au_temp, au_master,
-    m_depth, chn_depth, db_dir::AbstractString, db_path::AbstractString;
+    m_depth, chn_depth, bundle_dir::AbstractString, lakehouse_path::AbstractString;
     opts::DemographicPipelineOptions = DemographicPipelineOptions(),
     force::Bool = false
 )::NamedTuple
     tier_id = "tier3_temp"
     traits = compute_data_traits(df_temp; temporal_col=:year)
-    bundle_path = joinpath(db_dir, "tier3_temp")
+    bundle_path = joinpath(bundle_dir, "tier3_temp")
 
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, ["tier1_depth"])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, ["tier1_depth"])
         @info "  ✓ [CACHE] Tier 3 Oceanography is up-to-date. Loading persisted model bundle..."
         bundle = load_TethysBayes_model(bundle_path * ".jld2")
-        tier3_tbl = read_tier_table(db_path, "tier3_temp_predictions")
+        tier3_tbl = read_tier_table(lakehouse_path, "tier3_temp_predictions")
         return (model=bundle.model, chain=bundle.chain, table=tier3_tbl, status=:CACHED)
     end
 
@@ -489,11 +489,11 @@ function run_tier3_temperature(
         pred_lower = resharded_temp_master.lower,
         pred_upper = resharded_temp_master.upper
     )
-    write_tier_table!(db_path, tier3_table, "tier3_temp_predictions")
+    write_tier_table!(lakehouse_path, tier3_table, "tier3_temp_predictions")
     save_TethysBayes_bundle(bundle_path, m_temp, chn_temp, res_temp; au=au_temp)
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
 
         tier_name = "Tier 3: Ocean Temperature",
@@ -510,22 +510,22 @@ end
 
 
 """
-    run_tier4c_community(df_species_comp::DataFrame, au_comm, au_master, tier1_table::DataFrame, tier2_table::DataFrame, tier3_table::DataFrame, db_dir::AbstractString, db_path::AbstractString; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
+    run_tier4c_community(df_species_comp::DataFrame, au_comm, au_master, tier1_table::DataFrame, tier2_table::DataFrame, tier3_table::DataFrame, bundle_dir::AbstractString, lakehouse_path::AbstractString; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
 
 Step 4C: Fits Multi-Species Community Ordination via Householder Reflection Transformation
 (`eigen()` in TethysBayes) on Community Graph G_comm, extracting dominant community axes (PC1, PC2)
 and resharding to G_master.
 
 # Mathematical Formulation
-1. **Hellinger Transformation of Trawl Catches**:
-   \$H_{ik} = \\sqrt{Y_{ik} / \\sum_{j=1}^K Y_{ij}}\$
-2. **Orthonormal Loadings via Householder Reflections**:
-   \$U = \\prod_{i=1}^k \\left( \\mathbf{I} - 2 \\frac{\\mathbf{v}_i \\mathbf{v}_i^\\top}{\\Vert\\mathbf{v}_i\\Vert^2} \\right) \\begin{bmatrix} \\mathbf{I}_{k \\times k} \\\\ \\mathbf{0}_{(p-k) \\times k} \\end{bmatrix}\$
-   where Householder reflector vectors \$\\mathbf{v}_i\$ are computed via `eigenvector_to_householder(U)`
-   and reconstructed via `householder_to_eigenvector(v_mat, p, k)`.
-3. **Spatial GMRF Mapping**:
-   Models spatial ordination scores \$(\\text{PC1}, \\text{PC2})\$ with depth, substrate, and
-   temperature EIV covariates on \$G_{\\text{comm}}\$, resharding posterior sample distributions to \$G_{\\text{master}}\$.
+- **Hellinger Transformation of Trawl Catches**:
+  \$H_{ik} = \\sqrt{Y_{ik} / \\sum_{j=1}^K Y_{ij}}\$
+- **Orthonormal Loadings via Householder Reflections**:
+  \$U = \\prod_{i=1}^k \\left( \\mathbf{I} - 2 \\frac{\\mathbf{v}_i \\mathbf{v}_i^\\top}{\\Vert\\mathbf{v}_i\\Vert^2} \\right) \\begin{bmatrix} \\mathbf{I}_{k \\times k} \\\\ \\mathbf{0}_{(p-k) \\times k} \\end{bmatrix}\$
+  where Householder reflector vectors \$\\mathbf{v}_i\$ are computed via `eigenvector_to_householder(U)`
+  and reconstructed via `householder_to_eigenvector(v_mat, p, k)`.
+- **Spatial GMRF Mapping**:
+  Models spatial ordination scores \$(\\text{PC1}, \\text{PC2})\$ with depth, substrate, and
+  temperature EIV covariates on \$G_{\\text{comm}}\$, resharding posterior sample distributions to \$G_{\\text{master}}\$.
 """
 function run_tier4c_community(
     df_species_comp::DataFrame,
@@ -534,18 +534,18 @@ function run_tier4c_community(
     tier1_table::DataFrame,
     tier2_table::DataFrame,
     tier3_table::DataFrame,
-    db_dir::AbstractString,
-    db_path::AbstractString;
+    bundle_dir::AbstractString,
+    lakehouse_path::AbstractString;
     opts::DemographicPipelineOptions = DemographicPipelineOptions(),
     force::Bool = false
 )::NamedTuple
     tier_id = "tier4c_community"
     traits = compute_data_traits(df_species_comp; temporal_col=:year)
-    bundle_path = joinpath(db_dir, "tier4c_community")
+    bundle_path = joinpath(bundle_dir, "tier4c_community")
 
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, ["tier1_depth", "tier2_substrate", "tier3_temp"])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, ["tier1_depth", "tier2_substrate", "tier3_temp"])
         @info "  ✓ [CACHE] Tier 4C Community Ordination (Householder Eigen) is up-to-date. Loading persisted tables..."
-        comm_tbl = read_tier_table(db_path, "tier4c_community_predictions")
+        comm_tbl = read_tier_table(lakehouse_path, "tier4c_community_predictions")
         return (table=comm_tbl, status=:CACHED)
     end
 
@@ -578,13 +578,13 @@ function run_tier4c_community(
     haul_meta.year_idx = haul_meta.year .- (minimum(haul_meta.year) - 1)
     T_N = maximum(haul_meta.year_idx)
 
-    # 1. Hellinger Transformation & Centering
+    # Hellinger transformation and centering
     row_sums = sum(Y_mat, dims=2)
     row_sums[row_sums .== 0.0] .= 1.0
     H_mat = sqrt.(Y_mat ./ row_sums)
     H_centered = H_mat .- mean(H_mat, dims=1)
 
-    # 2. Householder Eigenvector Parameterization
+    # Householder eigenvector parameterization
     N_hauls, K_spp = size(H_centered)
     n_factors = min(2, K_spp - 1)
     cov_H = Symmetric((H_centered' * H_centered) ./ max(1, N_hauls - 1))
@@ -614,7 +614,7 @@ function run_tier4c_community(
     haul_meta.temp_mu  = [tier3_table.pred_mean[i] for i in pred_haul_depth]
     haul_meta.temp_sd  = [tier3_table.pred_sd[i] for i in pred_haul_depth]
 
-    # 3. Fit Spatial GMRF on G_comm for PC1 and PC2
+    # Fit spatial GMRF on G_comm for PC1 and PC2
     m_pc1 = @tbm(
         likelihood(PC1, family=gaussian) ~
             intercept() +
@@ -640,7 +640,7 @@ function run_tier4c_community(
     res_pc2 = model_results_comprehensive(m_pc2, chn_pc2; au=au_comm)
 
 
-    # 4. Predict and Reshard to G_master
+    # Predict and reshard to G_master
     grid_comm = DataFrame(
         s_idx    = repeat(1:au_comm.n_units, outer=T_N),
         year_idx = repeat(1:T_N, inner=au_comm.n_units)
@@ -674,12 +674,12 @@ function run_tier4c_community(
         pc2_upper  = resharded_pc2.upper
     )
 
-    write_tier_table!(db_path, tier4c_table, "tier4c_community_predictions")
-    save_TethysBayes_bundle(joinpath(db_dir, "tier4c_pc1"), m_pc1, chn_pc1, res_pc1; au=au_comm)
-    save_TethysBayes_bundle(joinpath(db_dir, "tier4c_pc2"), m_pc2, chn_pc2, res_pc2; au=au_comm)
+    write_tier_table!(lakehouse_path, tier4c_table, "tier4c_community_predictions")
+    save_TethysBayes_bundle(joinpath(bundle_dir, "tier4c_pc1"), m_pc1, chn_pc1, res_pc1; au=au_comm)
+    save_TethysBayes_bundle(joinpath(bundle_dir, "tier4c_pc2"), m_pc2, chn_pc2, res_pc2; au=au_comm)
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
         tier_name = "Tier 4C: Community Ordination (Householder Eigen)",
         status = "COMPLETED",
@@ -694,7 +694,7 @@ function run_tier4c_community(
 end
 
 """
-    run_tier4d_demographic_hsi(df_expanded, au_master, tier1_table, tier2_table, tier3_table, tier4c_table, db_dir, db_path; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
+    run_tier4d_demographic_hsi(df_expanded, au_master, tier1_table, tier2_table, tier3_table, tier4c_table, bundle_dir, lakehouse_path; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
 
 Step 5D: Fits Stage-Structured Presence/Absence Models (Bernoulli BYM2 ⊗ AR1) for each
 demographic life stage on Master Network G_master, incorporating community ordination axes (PC1, PC2)
@@ -716,18 +716,18 @@ function run_tier4d_demographic_hsi(
     tier2_table::DataFrame,
     tier3_table::DataFrame,
     tier4c_table::DataFrame,
-    db_dir::AbstractString,
-    db_path::AbstractString;
+    bundle_dir::AbstractString,
+    lakehouse_path::AbstractString;
     opts::DemographicPipelineOptions = DemographicPipelineOptions(),
     force::Bool = false
 )::NamedTuple
     tier_id = "tier4d_demographic_hsi"
     traits = compute_data_traits(df_expanded; temporal_col=:year)
-    bundle_path = joinpath(db_dir, "tier4d_demographic_hsi")
+    bundle_path = joinpath(bundle_dir, "tier4d_demographic_hsi")
 
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, ["tier1_depth", "tier2_substrate", "tier3_temp", "tier4c_community"])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, ["tier1_depth", "tier2_substrate", "tier3_temp", "tier4c_community"])
         @info "  ✓ [CACHE] Tier 4D Demographic HSI is up-to-date. Loading persisted tables..."
-        hsi_tbl = read_tier_table(db_path, "tier4d_demographic_hsi_predictions")
+        hsi_tbl = read_tier_table(lakehouse_path, "tier4d_demographic_hsi_predictions")
         return (table=hsi_tbl, status=:CACHED)
     end
 
@@ -824,14 +824,14 @@ function run_tier4d_demographic_hsi(
 
         models_dict[st] = m_st
         chains_dict[st] = chn_st
-        save_TethysBayes_bundle(joinpath(db_dir, "tier4d_hsi_$(st)"), m_st, chn_st, res_st; au=au_master)
+        save_TethysBayes_bundle(joinpath(bundle_dir, "tier4d_hsi_$(st)"), m_st, chn_st, res_st; au=au_master)
     end
 
 
-    write_tier_table!(db_path, hsi_results_df, "tier4d_demographic_hsi_predictions")
+    write_tier_table!(lakehouse_path, hsi_results_df, "tier4d_demographic_hsi_predictions")
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
         tier_name = "Tier 4D: Stage-Structured HSI",
         status = "COMPLETED",
@@ -846,7 +846,7 @@ function run_tier4d_demographic_hsi(
 end
 
 """
-    run_tier5d_demographic_density(df_expanded, au_master, tier1_table, tier2_table, tier3_table, tier4c_table, tier4d_table, db_dir, db_path; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
+    run_tier5d_demographic_density(df_expanded, au_master, tier1_table, tier2_table, tier3_table, tier4c_table, tier4d_table, bundle_dir, lakehouse_path; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
 
 Step 6D: Fits Stage-Structured Positive Catch & Density Hurdle Models on Master Network.
 Evaluates expected demographic density and aggregate sum-to-total divergence diagnostics.
@@ -859,18 +859,18 @@ function run_tier5d_demographic_density(
     tier3_table::DataFrame,
     tier4c_table::DataFrame,
     tier4d_table::DataFrame,
-    db_dir::AbstractString,
-    db_path::AbstractString;
+    bundle_dir::AbstractString,
+    lakehouse_path::AbstractString;
     opts::DemographicPipelineOptions = DemographicPipelineOptions(),
     force::Bool = false
 )::NamedTuple
     tier_id = "tier5d_demographic_density"
     traits = compute_data_traits(df_expanded; temporal_col=:year)
-    bundle_path = joinpath(db_dir, "tier5d_demographic_density")
+    bundle_path = joinpath(bundle_dir, "tier5d_demographic_density")
 
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, ["tier1_depth", "tier2_substrate", "tier3_temp", "tier4c_community", "tier4d_demographic_hsi"])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, ["tier1_depth", "tier2_substrate", "tier3_temp", "tier4c_community", "tier4d_demographic_hsi"])
         @info "  ✓ [CACHE] Tier 5D Demographic Density is up-to-date. Loading persisted tables..."
-        dens_tbl = read_tier_table(db_path, "tier5d_demographic_density_predictions")
+        dens_tbl = read_tier_table(lakehouse_path, "tier5d_demographic_density_predictions")
         return (table=dens_tbl, status=:CACHED)
     end
 
@@ -986,7 +986,7 @@ function run_tier5d_demographic_density(
 
         models_pos[st] = m_pos
         chains_pos[st] = chn_pos
-        save_TethysBayes_bundle(joinpath(db_dir, "tier5d_dens_$(st)"), m_pos, chn_pos, res_pos; au=au_master)
+        save_TethysBayes_bundle(joinpath(bundle_dir, "tier5d_dens_$(st)"), m_pos, chn_pos, res_pos; au=au_master)
     end
 
     # Aggregate total biomass density across all stages (emergent sum)
@@ -995,10 +995,10 @@ function run_tier5d_demographic_density(
         eachcol(density_results_df[:, stage_dens_cols])
     )
 
-    write_tier_table!(db_path, density_results_df, "tier5d_demographic_density_predictions")
+    write_tier_table!(lakehouse_path, density_results_df, "tier5d_demographic_density_predictions")
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
         tier_name = "Tier 5D: Stage Density & Hurdle",
         status = "COMPLETED",
@@ -1013,7 +1013,7 @@ function run_tier5d_demographic_density(
 end
 
 """
-    run_step6d_demographic_movement(au_master, tier4d_table, domain_km, db_dir, db_path; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
+    run_step6d_demographic_movement(au_master, tier4d_table, domain_km, bundle_dir, lakehouse_path; opts=DemographicPipelineOptions(), force=false) -> NamedTuple
 
 Step 7D: Computes life-stage-specific transition probability kernels Γ_c(∇HSI_c, W)
 and simulates distinct ontogenetic migration trajectories.
@@ -1022,16 +1022,16 @@ function run_step6d_demographic_movement(
     au_master,
     tier4d_table::DataFrame,
     domain_km::Float64,
-    db_dir::AbstractString,
-    db_path::AbstractString;
+    bundle_dir::AbstractString,
+    lakehouse_path::AbstractString;
     opts::DemographicPipelineOptions = DemographicPipelineOptions(),
     force::Bool = false
 )::NamedTuple
     tier_id = "step6d_demographic_movement"
     traits = Dict{Symbol, Any}(:rows => au_master.n_units, :hash => "demog_movement_$(opts.movement_mode)")
-    bundle_path = joinpath(db_dir, "step6d_demographic_movement")
+    bundle_path = joinpath(bundle_dir, "step6d_demographic_movement")
 
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, ["tier4d_demographic_hsi", "tier5d_demographic_density"])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, ["tier4d_demographic_hsi", "tier5d_demographic_density"])
         @info "  ✓ [CACHE] Step 6D Demographic Movement is up-to-date."
         return (kernels=Dict{Symbol, Matrix{Float64}}(), status=:CACHED)
     end
@@ -1067,7 +1067,7 @@ function run_step6d_demographic_movement(
     end
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
         tier_name = "Step 6D: Stage-Specific Dispersal",
         status = "COMPLETED",
@@ -1082,7 +1082,7 @@ function run_step6d_demographic_movement(
 end
 
 """
-    run_step7d_demographic_harmonization(au_master, tier1_table, tier2_table, tier3_table, tier4c_table, tier4d_table, tier5d_table, db_dir, db_path; opts=DemographicPipelineOptions(), force=false) -> DataFrame
+    run_step7d_demographic_harmonization(au_master, tier1_table, tier2_table, tier3_table, tier4c_table, tier4d_table, tier5d_table, bundle_dir, lakehouse_path; opts=DemographicPipelineOptions(), force=false) -> DataFrame
 
 Step 8D: Assembles the Master Demographic Refugia Summary, queries stage-specific critical
 habitats, and exports RFC 7946 GeoJSON GIS maps.
@@ -1095,16 +1095,16 @@ function run_step7d_demographic_harmonization(
     tier4c_table::DataFrame,
     tier4d_table::DataFrame,
     tier5d_table::DataFrame,
-    db_dir::AbstractString,
-    db_path::AbstractString;
+    bundle_dir::AbstractString,
+    lakehouse_path::AbstractString;
     opts::DemographicPipelineOptions = DemographicPipelineOptions(),
     force::Bool = false
 )::DataFrame
     tier_id = "step7d_demographic_harmonization"
     traits = Dict{Symbol, Any}(:rows => au_master.n_units, :hash => "demog_harmonization")
-    bundle_path = joinpath(db_dir, "step7d_demographic_harmonization")
+    bundle_path = joinpath(bundle_dir, "step7d_demographic_harmonization")
 
-    @info "Step 8D: Building Master Demographic Summary & Zero-Copy DuckDB SQL Queries..."
+    @info "Step 8D: Building master demographic summary and selecting nursery habitat..."
 
     df_master = DataFrame(
         unit_id    = 1:au_master.n_units,
@@ -1133,33 +1133,27 @@ function run_step7d_demographic_harmonization(
         end
     end
 
-    write_tier_table!(db_path, df_master, "master_demographic_summary")
+    write_tier_table!(lakehouse_path, df_master, "master_demographic_summary")
 
-    # SQL Query: Identify Essential Juvenile Nursery Refugia (High Juvenile HSI & Shallow Depth)
-    sql_nursery = if hasproperty(df_master, :hsi_immature_juvenile_mean)
-        """
-        SELECT unit_id, s_x, s_y,
-               hsi_immature_juvenile_mean AS juvenile_hsi,
-               dens_immature_juvenile_mean AS juvenile_density,
-               depth_mean, temp_mean, grain_mean, pc1_mean, pc2_mean
-        FROM master_demographic_summary
-        WHERE hsi_immature_juvenile_mean >= 0.60
-        ORDER BY juvenile_density DESC
-        """
+    # Identify nursery refugia with in-memory DataFrame filtering and sorting.
+    df_nursery = if hasproperty(df_master, :hsi_immature_juvenile_mean)
+        select(
+            filter(:hsi_immature_juvenile_mean => >=(0.60), df_master),
+            :unit_id, :s_x, :s_y,
+            :hsi_immature_juvenile_mean => :juvenile_hsi,
+            :dens_immature_juvenile_mean => :juvenile_density,
+            :depth_mean, :temp_mean, :grain_mean, :pc1_mean, :pc2_mean
+        )
     else
-        """
-        SELECT unit_id, s_x, s_y, total_emergent_biomass, depth_mean, temp_mean
-        FROM master_demographic_summary
-        ORDER BY total_emergent_biomass DESC
-        """
+        select(df_master, :unit_id, :s_x, :s_y, :total_emergent_biomass, :depth_mean, :temp_mean)
     end
+    sort!(df_nursery, hasproperty(df_nursery, :juvenile_density) ? :juvenile_density : :total_emergent_biomass; rev = true)
 
-    df_nursery = query_duckdb(db_path, sql_nursery)
-    println("\nTop 5 Identified Juvenile Nursery / Spawning Refugia (DuckDB SQL):")
+    println("\nTop 5 Identified Juvenile Nursery / Spawning Refugia:")
     display(first(df_nursery, 5))
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
         tier_name = "Step 7D: Demographic Refugia & GIS",
         status = "COMPLETED",
@@ -1173,14 +1167,14 @@ function run_step7d_demographic_harmonization(
 end
 
 # ==============================================================================
-# SECTION 4: WORKFLOW ORCHESTRATOR & SINGLE-CALL SEGMENT UPDATER
+# WORKFLOW ORCHESTRATOR & SINGLE-CALL SEGMENT UPDATER
 # ==============================================================================
 
 """
-    update_demographic_segment!(segment::Symbol; force=true, opts=DemographicPipelineOptions(), db_dir=joinpath(@__DIR__, "project_db"), kwargs...)
+    update_demographic_segment!(segment::Symbol; force=true, opts=DemographicPipelineOptions(), bundle_dir=joinpath(@__DIR__, "project_db"), kwargs...)
 
 Directly fits or updates a single specific demographic segment. Automatically loads
-upstream dependencies from DuckDB / JLD2 caches or fits missing prerequisites on demand.
+upstream dependencies from lakehouse Parquet tables and JLD2 bundles or fits missing prerequisites on demand.
 
 # Supported Segments
 - `:tier1`, `:depth`, `:bathymetry`
@@ -1196,8 +1190,8 @@ function update_demographic_segment!(
     segment::Symbol;
     force::Bool = true,
     opts::DemographicPipelineOptions = DemographicPipelineOptions(),
-    db_dir::AbstractString = joinpath(@__DIR__, "project_db"),
-    db_path::AbstractString = joinpath(db_dir, "demographic_hierarchical_project.duckdb"),
+    bundle_dir::AbstractString = joinpath(@__DIR__, "project_db"),
+    lakehouse_path::AbstractString = joinpath(bundle_dir, "demographic_hierarchical_project"),
     kwargs...
 )
     seg_clean = Symbol(lowercase(string(segment)))
@@ -1233,52 +1227,52 @@ function update_demographic_segment!(
 
     au_master = assign_spatial_units(all_sx, all_sy; area_method=:cvt, target_units=80, min_area=5.0, geom_hull=master_hull, merge_small_polygons=true)
 
-    init_pipeline_manifest!(db_path)
+    init_pipeline_manifest!(lakehouse_path)
 
-    # 1. Tier 1
+    # Tier 1
     if seg_clean in [:tier1, :depth, :bathymetry]
-        return run_tier1_depth(df_bathy, au_sub, au_temp, au_master, db_dir, db_path; opts=opts, force=force)
+        return run_tier1_depth(df_bathy, au_sub, au_temp, au_master, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
-    t1 = run_tier1_depth(df_bathy, au_sub, au_temp, au_master, db_dir, db_path; opts=opts, force=false)
+    t1 = run_tier1_depth(df_bathy, au_sub, au_temp, au_master, bundle_dir, lakehouse_path; opts=opts, force=false)
 
-    # 2. Tier 2
+    # Tier 2
     if seg_clean in [:tier2, :substrate, :grain]
-        return run_tier2_substrate(df_sub, au_sub, au_master, t1.model, t1.chain, db_dir, db_path; opts=opts, force=force)
+        return run_tier2_substrate(df_sub, au_sub, au_master, t1.model, t1.chain, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
-    t2 = run_tier2_substrate(df_sub, au_sub, au_master, t1.model, t1.chain, db_dir, db_path; opts=opts, force=false)
+    t2 = run_tier2_substrate(df_sub, au_sub, au_master, t1.model, t1.chain, bundle_dir, lakehouse_path; opts=opts, force=false)
 
-    # 3. Tier 3
+    # Tier 3
     if seg_clean in [:tier3, :temp, :temperature]
-        return run_tier3_temperature(df_temp, au_temp, au_master, t1.model, t1.chain, db_dir, db_path; opts=opts, force=force)
+        return run_tier3_temperature(df_temp, au_temp, au_master, t1.model, t1.chain, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
-    t3 = run_tier3_temperature(df_temp, au_temp, au_master, t1.model, t1.chain, db_dir, db_path; opts=opts, force=false)
+    t3 = run_tier3_temperature(df_temp, au_temp, au_master, t1.model, t1.chain, bundle_dir, lakehouse_path; opts=opts, force=false)
 
-    # 4. Tier 4C (Community Ordination via Householder Eigen)
+    # Tier 4C (Community Ordination via Householder Eigen)
     if seg_clean in [:tier4c, :community, :pca, :ordination]
-        return run_tier4c_community(df_comm, au_comm, au_master, t1.table, t2.table, t3.table, db_dir, db_path; opts=opts, force=force)
+        return run_tier4c_community(df_comm, au_comm, au_master, t1.table, t2.table, t3.table, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
-    t4c = run_tier4c_community(df_comm, au_comm, au_master, t1.table, t2.table, t3.table, db_dir, db_path; opts=opts, force=false)
+    t4c = run_tier4c_community(df_comm, au_comm, au_master, t1.table, t2.table, t3.table, bundle_dir, lakehouse_path; opts=opts, force=false)
 
-    # 5. Tier 4D
+    # Tier 4D
     if seg_clean in [:tier4d, :hsi, :encounter, :demographic_hsi]
-        return run_tier4d_demographic_hsi(df_expanded, au_master, t1.table, t2.table, t3.table, t4c.table, db_dir, db_path; opts=opts, force=force)
+        return run_tier4d_demographic_hsi(df_expanded, au_master, t1.table, t2.table, t3.table, t4c.table, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
-    t4d = run_tier4d_demographic_hsi(df_expanded, au_master, t1.table, t2.table, t3.table, t4c.table, db_dir, db_path; opts=opts, force=false)
+    t4d = run_tier4d_demographic_hsi(df_expanded, au_master, t1.table, t2.table, t3.table, t4c.table, bundle_dir, lakehouse_path; opts=opts, force=false)
 
-    # 6. Tier 5D
+    # Tier 5D
     if seg_clean in [:tier5d, :density, :hurdle, :demographic_density]
-        return run_tier5d_demographic_density(df_expanded, au_master, t1.table, t2.table, t3.table, t4c.table, t4d.table, db_dir, db_path; opts=opts, force=force)
+        return run_tier5d_demographic_density(df_expanded, au_master, t1.table, t2.table, t3.table, t4c.table, t4d.table, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
-    t5d = run_tier5d_demographic_density(df_expanded, au_master, t1.table, t2.table, t3.table, t4c.table, t4d.table, db_dir, db_path; opts=opts, force=false)
+    t5d = run_tier5d_demographic_density(df_expanded, au_master, t1.table, t2.table, t3.table, t4c.table, t4d.table, bundle_dir, lakehouse_path; opts=opts, force=false)
 
-    # 7. Step 6D
+    # Step 6D
     if seg_clean in [:step6d, :movement, :dispersal, :migration]
-        return run_step6d_demographic_movement(au_master, t4d.table, domain_km, db_dir, db_path; opts=opts, force=force)
+        return run_step6d_demographic_movement(au_master, t4d.table, domain_km, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
 
-    # 8. Step 7D
+    # Step 7D
     if seg_clean in [:step7d, :harmonization, :summary, :refugia]
-        return run_step7d_demographic_harmonization(au_master, t1.table, t2.table, t3.table, t4c.table, t4d.table, t5d.table, db_dir, db_path; opts=opts, force=force)
+        return run_step7d_demographic_harmonization(au_master, t1.table, t2.table, t3.table, t4c.table, t4d.table, t5d.table, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
 
     error("Unknown demographic segment: :$segment.")
@@ -1360,48 +1354,48 @@ function run_hierarchical_demographic(;
 
     au_master = assign_spatial_units(all_sx, all_sy; area_method=:cvt, target_units=80, min_area=5.0, geom_hull=master_hull, merge_small_polygons=true)
 
-    db_dir = joinpath(@__DIR__, "project_db")
-    mkpath(db_dir)
-    db_path = joinpath(db_dir, "demographic_hierarchical_project.duckdb")
+    bundle_dir = joinpath(@__DIR__, "project_db")
+    mkpath(bundle_dir)
+    lakehouse_path = joinpath(bundle_dir, "demographic_hierarchical_project")
 
-    if clean && isfile(db_path)
-        rm(db_path; force=true)
+    if clean && isdir(lakehouse_path)
+        rm(lakehouse_path; recursive = true, force = true)
     end
-    init_pipeline_manifest!(db_path)
+    init_pipeline_manifest!(lakehouse_path)
 
-    check_pipeline_status(db_path, get_demographic_pipeline_spec(mock_data; opts=opts); verbose=true)
+    check_pipeline_status(lakehouse_path, get_demographic_pipeline_spec(mock_data; opts=opts); verbose=true)
 
-    # 1. Tier 1
+    # Tier 1
     t1_force = force || (:tier1 in steps) || (:depth in steps)
-    t1 = run_tier1_depth(df_bathy, au_sub, au_temp, au_master, db_dir, db_path; opts=opts, force=t1_force)
+    t1 = run_tier1_depth(df_bathy, au_sub, au_temp, au_master, bundle_dir, lakehouse_path; opts=opts, force=t1_force)
 
-    # 2. Tier 2
+    # Tier 2
     t2_force = force || (:tier2 in steps) || (:substrate in steps)
-    t2 = run_tier2_substrate(df_sub, au_sub, au_master, t1.model, t1.chain, db_dir, db_path; opts=opts, force=t2_force)
+    t2 = run_tier2_substrate(df_sub, au_sub, au_master, t1.model, t1.chain, bundle_dir, lakehouse_path; opts=opts, force=t2_force)
 
-    # 3. Tier 3
+    # Tier 3
     t3_force = force || (:tier3 in steps) || (:temp in steps)
-    t3 = run_tier3_temperature(df_temp, au_temp, au_master, t1.model, t1.chain, db_dir, db_path; opts=opts, force=t3_force)
+    t3 = run_tier3_temperature(df_temp, au_temp, au_master, t1.model, t1.chain, bundle_dir, lakehouse_path; opts=opts, force=t3_force)
 
-    # 4. Tier 4C (Community Ordination via Householder Eigen)
+    # Tier 4C (Community Ordination via Householder Eigen)
     t4c_force = force || (:tier4c in steps) || (:community in steps) || (:pca in steps) || (:ordination in steps)
-    t4c = run_tier4c_community(df_comm, au_comm, au_master, t1.table, t2.table, t3.table, db_dir, db_path; opts=opts, force=t4c_force)
+    t4c = run_tier4c_community(df_comm, au_comm, au_master, t1.table, t2.table, t3.table, bundle_dir, lakehouse_path; opts=opts, force=t4c_force)
 
-    # 5. Tier 4D
+    # Tier 4D
     t4d_force = force || (:tier4d in steps) || (:hsi in steps)
-    t4d = run_tier4d_demographic_hsi(df_expanded, au_master, t1.table, t2.table, t3.table, t4c.table, db_dir, db_path; opts=opts, force=t4d_force)
+    t4d = run_tier4d_demographic_hsi(df_expanded, au_master, t1.table, t2.table, t3.table, t4c.table, bundle_dir, lakehouse_path; opts=opts, force=t4d_force)
 
-    # 6. Tier 5D
+    # Tier 5D
     t5d_force = force || (:tier5d in steps) || (:density in steps)
-    t5d = run_tier5d_demographic_density(df_expanded, au_master, t1.table, t2.table, t3.table, t4c.table, t4d.table, db_dir, db_path; opts=opts, force=t5d_force)
+    t5d = run_tier5d_demographic_density(df_expanded, au_master, t1.table, t2.table, t3.table, t4c.table, t4d.table, bundle_dir, lakehouse_path; opts=opts, force=t5d_force)
 
-    # 7. Step 6D
+    # Step 6D
     s6d_force = force || (:step6d in steps) || (:movement in steps)
-    run_step6d_demographic_movement(au_master, t4d.table, domain_km, db_dir, db_path; opts=opts, force=s6d_force)
+    run_step6d_demographic_movement(au_master, t4d.table, domain_km, bundle_dir, lakehouse_path; opts=opts, force=s6d_force)
 
-    # 8. Step 7D
+    # Step 7D
     s7d_force = force || (:step7d in steps) || (:harmonization in steps)
-    run_step7d_demographic_harmonization(au_master, t1.table, t2.table, t3.table, t4c.table, t4d.table, t5d.table, db_dir, db_path; opts=opts, force=s7d_force)
+    run_step7d_demographic_harmonization(au_master, t1.table, t2.table, t3.table, t4c.table, t4d.table, t5d.table, bundle_dir, lakehouse_path; opts=opts, force=s7d_force)
 
     println("\n" * "="^80)
     println("DEMOGRAPHIC CLASS-EXPANDED WORKFLOW (APPROACH B) COMPLETED SUCCESSFULLY!")
@@ -1421,10 +1415,10 @@ function main(args::Vector{String})
 
 
     if "--status" in args
-        db_dir = joinpath(@__DIR__, "project_db")
-        db_path = joinpath(db_dir, "demographic_hierarchical_project.duckdb")
+        bundle_dir = joinpath(@__DIR__, "project_db")
+        lakehouse_path = joinpath(bundle_dir, "demographic_hierarchical_project")
         mock_data = TethysBayes_data(type="hierarchical", seed=123)
-        check_pipeline_status(db_path, get_demographic_pipeline_spec(mock_data; opts=opts); verbose=true)
+        check_pipeline_status(lakehouse_path, get_demographic_pipeline_spec(mock_data; opts=opts); verbose=true)
     else
         force_flag = "--force" in args
         clean_flag = "--clean" in args

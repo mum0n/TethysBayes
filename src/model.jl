@@ -1,61 +1,26 @@
-
-
-
-
-
-
 """
 
     model.jl
-
 
 Core formula compilation, AST decomposition, technical primitive resolution,
 dynamic Turing code generator, and sampling execution engine for Bayesian Spatio-Temporal
   Models (TethysBayes).
 Version: v1.0.0
-
 """
-
-
-
 function Base.:|>(m1::Component, m2::Component)
-
     return Composed([m1, m2], :pipe)
-
 end
-
-
-
 composition(m1::Component, m2::Component) = Composed([m1, m2], :composition)
-
 ∘(m1::Component, m2::Component) = Composed([m1, m2], :composition)
-
-
-
 otimes(m1::Component, m2::Component) = Composed([m1, m2], :kronecker_product)
-
 ⊗(m1::Component, m2::Component) = Composed([m1, m2], :kronecker_product)
-
-
-
 """
-
     apply_transformation(func_name::Symbol, data_vector::AbstractVector;
-
                          offset::Union{Real, Nothing} = nothing, kwargs...)
-
-
-
 Applies a specified mathematical transformation to a data vector.
-
-
-
 # Mathematical Formulations
-
 - **`:zscore`**: \$ z = \\frac{x - \\text{mean}(x)}{\\text{std}(x)} \$
-
 - **`:log`**:
-
   - For strictly positive data (\$\\min(x) > 0\$) without an explicit offset: computes \$ \\log(x) \$.
 
   - For non-negative data containing zeros (\$\\min(x) = 0\$) without an explicit offset:
@@ -64,13 +29,8 @@ Applies a specified mathematical transformation to a data vector.
   - For data with negative values without an offset: raises an informative `ArgumentError`.
 - **`:center`**: \$ x - \\text{mean}(x) \$
 - **`:scale`**: \$ \\frac{x - \\min(x)}{\\max(x) - \\min(x)} \$
-
-
-
 # Arguments
-
 - `func_name::Symbol`: The transformation to apply (`:zscore`, `:log`, `:center`, `:scale`).
-
 - `data_vector::AbstractVector`: The input data column.
 
 - `offset::Union{Real, Nothing}`: Optional user-specified scalar offset for `:log`.
@@ -119,8 +79,6 @@ function apply_transformation(
             ))
         end
 
-        
-
         if effective_offset == 0.0
 
             return log.(data_vector)
@@ -141,17 +99,9 @@ function apply_transformation(
     end
 end
 
-
-
-
-
-
-
 """
 
     _rewrite_transformations!(nodes::Vector, data::DataFrame)
-
-
 
 Recursively traverses the formula's Abstract Syntax Tree (AST), applies data
 transformations defined by pipe operators (`|>`), and rewrites the AST nodes to
@@ -183,16 +133,9 @@ function _rewrite_transformations!(nodes::Vector, data::DataFrame)
                     continue
                 end
                 var_sym = vars_to_transform[1]
-
-
-
                 if !hasproperty(data, var_sym)
-
                     error("Variable ':$var_sym' for transformation not found in data.")
-
                 end
-
-                
 
                 # Extract any optional keyword arguments passed to the transformation (e.g. offset)
                 transform_kwargs = Dict{Symbol, Any}()
@@ -266,14 +209,9 @@ function _rewrite_transformations!(nodes::Vector, data::DataFrame)
             # It's a terminal node (a standard component)
             push!(new_nodes, node)
         end
-
     end
-
     return new_nodes
-
 end
-
-
 
 """
     _halton_sequence(dim::Int, n::Int; skip::Int = 10) -> Matrix{Float64}
@@ -322,30 +260,30 @@ The randomized trigonometric feature map:
 with b_j ~ Uniform(0, 2pi) provides an unbiased Monte Carlo estimator:
     E[phi(x)^T phi(y)] = k(x, y)
 # Sampling Strategies (`sampling`):
-1. `:orthogonal` (Default - Orthogonal Random Features, ORF; Yu et al., 2016):
-   Partitions the M features into blocks of size D x D. For each block:
-     - Draw G ~ Normal(0, 1)^{D x D} and compute QR factorization G = Q R.
-     - Normalize Q = Q * diag(sign(diag(R))) to guarantee uniform Haar distribution
-       on the orthogonal group O(D).
-     - Sample radial norms s_j from the radial spectral density:
-       * Gaussian (SE/RBF): s_j ~ Chi(D) = sqrt(Chi^2(D)).
-       * Matern(nu): s_j ~ Chi(D) / sqrt(u / (2nu)), where u ~ Chi^2(2nu).
-     - Form W_block = S * Q / length_scale.
-   Enforcing mutual orthogonality across feature vectors provably reduces kernel
-   approximation variance from O(1/M) to O(1/M^2) for local spatial distances.
-2. `:adaptive` (Adaptive Spatial Bandwidth Spectral Sampling):
-   When coordinate matrix `coords` (N x D) is provided, computes spatial domain
-   bounding extents L_d = max(x_d) - min(x_d) and minimum inter-point spacing.
-   Truncates and scales spectral frequencies to the active spatial band:
-       w in [pi / L_d, pi / d_min]
-   preventing aliasing of unresolvable high frequencies and under-representation of
-   domain-scale spatial trends.
-3. `:quasi` (Quasi-Monte Carlo Stratification):
-   Draws low-discrepancy Halton sequences mapped through inverse CDF quantiles
-   of the spectral measure, eliminating frequency clumping and gaps.
-4. `:iid` (Classical Monte Carlo RFF; Rahimi & Recht, 2007):
-   Independent and identically distributed draws from Normal or Student-t
-   distributions.
+- `:orthogonal` (Default - Orthogonal Random Features, ORF; Yu et al., 2016):
+  Partitions the M features into blocks of size D x D. For each block:
+    - Draw G ~ Normal(0, 1)^{D x D} and compute QR factorization G = Q R.
+    - Normalize Q = Q * diag(sign(diag(R))) to guarantee uniform Haar distribution
+      on the orthogonal group O(D).
+    - Sample radial norms s_j from the radial spectral density:
+      * Gaussian (SE/RBF): s_j ~ Chi(D) = sqrt(Chi^2(D)).
+      * Matern(nu): s_j ~ Chi(D) / sqrt(u / (2nu)), where u ~ Chi^2(2nu).
+    - Form W_block = S * Q / length_scale.
+  Enforcing mutual orthogonality across feature vectors provably reduces kernel
+  approximation variance from O(1/M) to O(1/M^2) for local spatial distances.
+- `:adaptive` (Adaptive Spatial Bandwidth Spectral Sampling):
+  When coordinate matrix `coords` (N x D) is provided, computes spatial domain
+  bounding extents L_d = max(x_d) - min(x_d) and minimum inter-point spacing.
+  Truncates and scales spectral frequencies to the active spatial band:
+      w in [pi / L_d, pi / d_min]
+  preventing aliasing of unresolvable high frequencies and under-representation of
+  domain-scale spatial trends.
+- `:quasi` (Quasi-Monte Carlo Stratification):
+  Draws low-discrepancy Halton sequences mapped through inverse CDF quantiles
+  of the spectral measure, eliminating frequency clumping and gaps.
+- `:iid` (Classical Monte Carlo RFF; Rahimi & Recht, 2007):
+  Independent and identically distributed draws from Normal or Student-t
+  distributions.
 # Arguments
 - `in_dims::Int`: Input coordinate dimensionality (e.g. 2 for 2D spatial coordinates).
 - `n_features::Int`: Total number of random Fourier features M.
@@ -1036,16 +974,16 @@ end
 Recursively parses a term from the right-hand side (RHS) of a formula into an
 Abstract Syntax Tree (AST) node, strictly respecting operator precedence and associativity.
 # Operator Precedence Hierarchy (from lowest binding to highest binding)
-1. Addition `+` (lowest precedence, additive model components):
-   `a + b` combines additive terms of the linear predictor \$\\eta\$.
-2. Pipe `|>` (low precedence, left-associative):
-   `a |> b |> c` parses as `((a |> b) |> c)`. Passes upstream output to downstream component.
-3. Composition `∘` (middle precedence, right-associative):
-   `a ∘ b ∘ c` parses as `(a ∘ (b ∘ c))`. Functional composition of stochastic processes.
-4. Kronecker Product `⊗` (highest binary precedence, associative):
-   `a ⊗ b` evaluates tensor product / spatiotemporal interaction before composition or pipe.
-5. Grouping `(...)` / invocations (highest precedence):
-   Parentheses explicitly override precedence, e.g. `(a + b) |> c`.
+- Addition `+` (lowest precedence, additive model components):
+  `a + b` combines additive terms of the linear predictor \$\\eta\$.
+- Pipe `|>` (low precedence, left-associative):
+  `a |> b |> c` parses as `((a |> b) |> c)`. Passes upstream output to downstream component.
+- Composition `∘` (middle precedence, right-associative):
+  `a ∘ b ∘ c` parses as `(a ∘ (b ∘ c))`. Functional composition of stochastic processes.
+- Kronecker Product `⊗` (highest binary precedence, associative):
+  `a ⊗ b` evaluates tensor product / spatiotemporal interaction before composition or pipe.
+- Grouping `(...)` / invocations (highest precedence):
+  Parentheses explicitly override precedence, e.g. `(a + b) |> c`.
 # Precedence Examples
 - `a ⊗ b |> c` parses as `(a ⊗ b) |> c`
 - `a |> b ⊗ c` parses as `a |> (b ⊗ c)`
@@ -1064,10 +1002,10 @@ function _parse_rhs_expression(term_str::AbstractString)
     end
     # Proceed with parsing based on operator precedence (lowest precedence first).
     # Precedence order (from lowest to highest binding):
-    # 0. Addition `+` (lowest precedence, additive model components): a + b -> add(a, b)
-    # 1. Pipe `|>` (low precedence, left-associative): a ⊗ b |> c -> (a ⊗ b) |> c
-    # 2. Composition `∘` (middle precedence, right-associative): a ∘ b ⊗ c -> a ∘ (b ⊗ c)
-    # 3. Kronecker product `⊗` (highest binary precedence, associative): a ⊗ b
+    # - Addition `+` (lowest precedence, additive model components): a + b -> add(a, b)
+    # - Pipe `|>` (low precedence, left-associative): a ⊗ b |> c -> (a ⊗ b) |> c
+    # - Composition `∘` (middle precedence, right-associative): a ∘ b ⊗ c -> a ∘ (b ⊗ c)
+    # - Kronecker product `⊗` (highest binary precedence, associative): a ⊗ b
     parts_plus = [Base.strip(p) for p in split_terms_at_depth(term_str_stripped, "+")
                   if !isempty(Base.strip(p))]
     if length(parts_plus) > 1
@@ -1431,7 +1369,7 @@ function decompose_TethysBayes_formula(
 )
     parts = split_terms_at_depth(formula_str, "~")
     lhs_str = Base.strip(parts[1])
-    
+
     # If there is no '~', default the RHS to "1" (intercept only).
     rhs_str = if length(parts) > 1
         Base.strip(parts[2])
@@ -1443,7 +1381,7 @@ function decompose_TethysBayes_formula(
 
     rhs_normalized = _normalize_rhs_subtraction(rhs_str)
     rhs_terms = split_terms_at_depth(rhs_normalized, "+")
-    
+
     has_intercept = !("0" in rhs_terms || "-1" in rhs_terms)
     intercept_prior = nothing
     module_terms = String[]
@@ -1468,7 +1406,7 @@ function decompose_TethysBayes_formula(
     end
 
     top_level_nodes = [_parse_rhs_expression(term) for term in module_terms]
-    
+
     working_data = copy_data ? copy(data) : data
     rewritten_nodes = _rewrite_transformations!(top_level_nodes, working_data)
 
@@ -1487,44 +1425,22 @@ function decompose_TethysBayes_formula(
         intercept_prior = intercept_prior,
         data = working_data
     )
-
 end
-
-
-
- 
-
 """
-
     _precompute_likelihood_params!(M::Dict)
-
-
-
 Ensures all observation-level likelihood parameters are consistently formatted as
-
 matrices of size `(N, K)`.
-
-
-
 # Version
-
 v1.0.0
-
-
 
 # Arguments
 - `M::Dict`: The model configuration dictionary, which is mutated by this function.
 # Returns
 - `nothing`.
-
 """
-
 function _precompute_likelihood_params!(M::Dict)
-
     N = M[:y_N]
-
     K = M[:outcomes_N]
-
 
     param_specs = [
         (key=:censor_lower, default=-Inf),
@@ -1570,25 +1486,14 @@ function _precompute_likelihood_params!(M::Dict)
     end
 end
 
-
-
-
-
-
-
-
-
-
 """
 
     TethysBayes_config(formula::String, data::DataFrame; calling_module::Module=Main, kwargs...)
-
 
 Constructs the complete model configuration from a formula and data. 
 """
 TethysBayes_config(formula::Union{Expr, Symbol}, data::DataFrame; calling_module::Module=Main,
     kwargs...) = TethysBayes_config(string(formula), data; calling_module=calling_module, kwargs...)
-
 
 """
 
@@ -1609,12 +1514,12 @@ function _process_nested_link(
 )::NamedTuple
     parent_N = size(parent_data, 1)
     sub_N = size(sub_cfg.data, 1)
-    # 1. Strata resolution supporting single or multiple factors
+    # Strata resolution supporting single or multiple factors
     strata_arg = get(s_spec, :strata, nothing)
     strata_res = _resolve_nested_strata(
         parent_data, strata_arg; calling_mod = calling_module
     )
-    # 2. Coupling and interaction mode
+    # Coupling and interaction mode
     raw_coupling = get(s_spec, :coupling, get(s_spec, :interaction, :additive))
     coupling_sym = Symbol(raw_coupling)
     if coupling_sym ∉ NESTED_COUPLING_MODES && coupling_sym != :bidirectional
@@ -1623,7 +1528,7 @@ function _process_nested_link(
             "':$child_key'. Supported modes: $(NESTED_COUPLING_MODES)."
         ))
     end
-    # 3. Continuous interactive moderator
+    # Continuous interactive moderator
     moderator_arg = get(s_spec, :moderator, nothing)
     moderator_vec = nothing
     if !isnothing(moderator_arg)
@@ -1656,29 +1561,16 @@ function _process_nested_link(
             "parent observation count ($parent_N)."
         ))
     end
-
-
-
-    # 4. Observation alignment and mapping
-
+    # Observation alignment and mapping
     mapping_arg = get(s_spec, :mapping, nothing)
-
     mapping_indices = nothing
-
     if !isnothing(mapping_arg)
-
         if mapping_arg isa Symbol || mapping_arg isa AbstractString
-
             col_sym = Symbol(mapping_arg)
-
             if hasproperty(parent_data, col_sym)
-
                 mapping_indices = Vector{Int}(parent_data[!, col_sym])
-
             elseif !isnothing(parent_scope) && haskey(parent_scope, col_sym)
-
                 mapping_indices = Vector{Int}(parent_scope[col_sym])
-
             elseif isdefined(calling_module, col_sym)
 
                 mapping_indices = Vector{Int}(getfield(calling_module, col_sym))
@@ -1688,33 +1580,19 @@ function _process_nested_link(
                     "model ':$parent_key' data or scope."
                 ))
             end
-
         elseif mapping_arg isa AbstractVector{<:Integer}
-
             mapping_indices = Vector{Int}(mapping_arg)
-
         else
-
             throw(ArgumentError(
-
                 "Unsupported type for 'mapping' in sub-model ':$child_key': " *
-
                 "$(typeof(mapping_arg))."
-
             ))
-
         end
-
         if length(mapping_indices) != parent_N
-
             throw(DimensionMismatch(
-
                 "Nested mapping length ($(length(mapping_indices))) does not " *
-
                 "match parent observation count ($parent_N)."
-
             ))
-
         end
 
         if any(idx -> idx < 1 || idx > sub_N, mapping_indices)
@@ -1730,7 +1608,6 @@ function _process_nested_link(
             "data has $sub_N observations. Specify explicit mapping."
         ))
     end
-
 
     coupling_prior = get(s_spec, :prior, Normal(1.0, 0.5))
     fixed_coupling = get(s_spec, :fixed, false)
@@ -1755,20 +1632,10 @@ function _process_nested_link(
     if !isnothing(mapping_indices)
         augmented = merge(augmented, (mapping = mapping_indices,))
     end
-
-
-
     return augmented
-
 end
-
-
-
 """
-
     _infer_equation_dag(pair_dict, primary_key)
-
-
 
 Constructs the multi-fidelity equation dependency graph from paired equations.
 Identifies parent-child hierarchies, multi-target linkages, and bidirectional pairs.
@@ -1838,8 +1705,6 @@ function _infer_equation_dag(pair_dict::Dict{Symbol, Any}, primary_key::Symbol)
     )
 end
 
-
-
 """
 
     TethysBayes_config(pairs::Pair{Symbol, <:Union{NamedTuple, AbstractDict}}...; kwargs...)
@@ -1857,7 +1722,7 @@ where ``\\rho_k \\sim \\text{coupling\\_prior}`` (or ``\\rho_k \\equiv 1.0`` whe
 - `kwargs`: Global model options passed to all component models.
 
 # Returns
-- A comprehensive `NamedTuple` model configuration.
+- `NamedTuple`: Compiled model configuration.
 """
 function TethysBayes_config(
     equation_pairs::Pair{Symbol, <:Union{NamedTuple, AbstractDict}}...;
@@ -1868,12 +1733,9 @@ function TethysBayes_config(
         throw(ArgumentError("TethysBayes_config requires at least one model specification pair."))
     end
 
-
-
     pair_dict = Dict{Symbol, Any}(p.first => p.second for p in equation_pairs)
 
     all_keys = [p.first for p in equation_pairs]
-
 
     primary_key = if haskey(pair_dict, :primary)
         :primary
@@ -1980,57 +1842,28 @@ function TethysBayes_config(
     primary_kwargs[:nested_components] = primary_nested
     return TethysBayes_config(primary_formula_str, primary_data; primary_kwargs...)
 end
-
-
-
 function TethysBayes_config(
-
     formula::String, data::DataFrame; calling_module::Module=Main, kwargs...
-
 )
-
     decomposed_formula = decompose_TethysBayes_formula(
-
         formula, data; calling_mod = calling_module, copy_data = true
-
     )
-
     df_processed = decomposed_formula.data
-
-
-
     M = _initialize_config(
-
         df_processed,
-
         merge(Dict(kwargs), Dict(:calling_module => calling_module))
-
     )
-
     M[:formula] = formula
-
-
-
     # Support submodels keyword argument dictionary if provided
-
     if haskey(M, :submodels)
-
         if !haskey(M, :nested_components)
-
             M[:nested_components] = Dict{Symbol, Any}()
-
         end
-
         for (sk, s_spec) in pairs(M[:submodels])
-
             s_sym = Symbol(sk)
-
             if !haskey(M[:nested_components], s_sym)
-
                 s_formula_raw = get(s_spec, :formula, "")
-
                 s_data = get(s_spec, :data, nothing)
-
                 if !isnothing(s_data) && !isempty(string(s_formula_raw))
 
                     s_kwargs = Dict{Symbol, Any}(kwargs)
@@ -2053,49 +1886,24 @@ function TethysBayes_config(
             end
         end
     end
-
-
     _process_lhs!(M, decomposed_formula.outcomes, decomposed_formula.modules)
-
-
     is_multivariate = get(M, :model_arch, "univariate") == "multivariate"
-
     if is_multivariate
-
         for (key, mod_data_nt) in decomposed_formula.modules
-
             model_name = get(mod_data_nt.args, :model, :none)
-
             if mod_data_nt.module_type == :dynamics && model_name in [
-
                 :leslie_matrix, :delay_difference, :generalized_lotka_volterra,
-
                 :generalized_leslie_matrix
-
             ]
-
                 M[:is_multivariate_dynamics] = true
-
                 M[:multivariate_dynamics_key] = key
-
                 break
-
             end
-
         end
-
     end
-
-
-
     _precompute_likelihood_params!(M)
-
-
-
     M[:add_intercept] = decomposed_formula.has_intercept
-
     if !isnothing(decomposed_formula.intercept_prior)
-
         prior_val = decomposed_formula.intercept_prior
 
         if prior_val isa Expr
@@ -2158,67 +1966,28 @@ function TethysBayes_config(
     # Pre-compute Cholesky factorizations for static components.
     _precompute_static_components!(M)
     _finalize_config!(M)
-    
 
     return NamedTuple(M)
 
 end
 
- 
-
-
-
-
-
-
-
-
-
-
-
 # =============================================================================
-
 # CANONICAL PARAMETER NAME VOCABULARY
-
 #
-
 # Every sampled parameter is named `<role>[_<qualifier>]_<component_key>[_<outcome>]`.
-
-# The role words below are the *only* supported spellings: there are no aliases, no
-
-# abbreviations and no back-compat shims. `find_chain_param` resolves a parameter by
-
-# its registered name or not at all.
-
+# The role words below are the only supported spellings; `find_chain_param` resolves
+# a parameter by its registered name only.
 #
-
-# The two role words that carry the most weight:
-
+# Primary latent role words:
 #
-
-#   innovations  A vector of i.i.d. standard-normal draws. It is *not* the effect
-
-#                itself -- components scale and correlate it into whatever latent
-
-#                quantity they need. Historically abbreviated `innovations` ("unstructured
-
-#                random effect"), which read as if it were the spatial effect.
-
-#   latent_field The reconstructed, already-structured field (a GMRF/smoothed draw,
-
-#                or the structured half of a BYM2 decomposition). Historically
-
-#                abbreviated `latent_field`.
-
+#   innovations  A vector of i.i.d. standard-normal draws that components scale and
+#                correlate into the required latent quantity.
+#   latent_field The reconstructed, structured field (a GMRF/smoothed draw, or the
+#                structured component of a BYM2 decomposition).
 #
-
-# Keeping these two distinct matters: `innovations` is what NUTS samples and what
-
-# diagnostics should check; `latent_field` is the interpretable quantity you plot.
-
+# `innovations` is the sampled white-noise vector checked by MCMC diagnostics;
+# `latent_field` is the reconstructed latent quantity used for inference and plotting.
 # =============================================================================
-
-
 
 """
 
@@ -2228,21 +1997,13 @@ component marks them otherwise. Each entry is a role word chosen from the vocabu
 described above; component-specific detail belongs in the component's own
 constructor arguments, not in the sampled name.
 """
-
 const HYPERPARAMETER_STEMS = [
-
     # ── Field scale and correlation ───────────────────────────────────────────
-
     # `sigma` is the one word for "the overall SD of whatever this component draws".
-
     # It is deliberately not `scale` or `sigma0`: one concept, one word, everywhere.
-
     :sigma,
-
     :rho,                       # spatial or temporal correlation
-
     :rho_unconstrained,         # ... on the unconstrained (logit) scale
-
     :nu,                        # Matern smoothness
 
     # ── Two-regime autoregression (AR2, TAR) ──────────────────────────────────
@@ -2294,8 +2055,6 @@ const HYPERPARAMETER_STEMS = [
     :threshold_unconstrained, # TAR threshold, on the unconstrained scale
 ]
 
-
-
 """
 
     LATENT_FIELD_STEMS
@@ -2305,21 +2064,13 @@ The distinction that matters: `innovations` are i.i.d. standard-normal draws tha
 no structure of their own, while `latent_field` is the reconstructed field *after* the
 component has scaled and correlated those draws. Neither name implies the other.
 """
-
 const LATENT_FIELD_STEMS = [
-
     :innovations,           # standard-normal innovation vector (was `innovations`)
-
     :latent_field,          # structured latent field (was `latent_field`)
-
     # Qualified innovation vectors: `innovations` for a specific role.
-
     :innovations_diagonal,      # scaled by sqrt(eigenvalue) (was `innovations_diagonal`)
-
     :innovations_coupling,      # parent-independent coupling, sparse GP (was `innovations_coupling`)
-
     :innovations_inducing,      # inducing-point innovations (was `innovations_inducing`)
-
     :innovations_precision,     # drives a precision field (was `innovations_precision`)
 
     :innovations_cluster,       # mixture component innovations (was `innovations_cluster`)
@@ -2334,16 +2085,9 @@ const LATENT_FIELD_STEMS = [
     :beta_cos, :beta_sin,               # harmonic cosine/sine coefficients
     :parent_locs_x, :parent_locs_y,     # parent locations for the point process
 ]
-
-
-
 """
-
     generate_full_variable_names(spec::NamedTuple, arch::String, outcome_idx::Union{Int,
-
       Nothing}; prefix::String="")
-
-
 
 Generates a NamedTuple of full variable names for a given component.
 # Naming scheme
@@ -2383,21 +2127,8 @@ function generate_full_variable_names(spec::NamedTuple, arch::String, outcome_id
     for p in LATENT_FIELD_STEMS
         names[p] = Symbol("$(p)_$(full_key)$(latent_field_suffix)")
     end
-
-
-
     return NamedTuple(names)
-
 end
-
-
-
-
-
-
-
-
-
 """
 
     _generate_st_interaction_block(M::NamedTuple, s_spec, t_spec, is_multivariate::Bool,
@@ -2428,10 +2159,9 @@ function _generate_st_interaction_block(M::NamedTuple, s_spec, t_spec, is_multiv
         return ""
     end
 
-
     s_key = string(s_spec.key)
     t_key = string(t_spec.key)
-    
+
     s_chol_access = get(s_spec, :is_static, false) ? "spec_registry[:$(s_key)].cholesky_factor" : (hasproperty(s_spec.hyper, :cholesky_factor) ? "spec_registry[:$(s_key)].hyper.cholesky_factor" : "cholesky(Symmetric(Matrix(spec_registry[:$(s_key)].hyper.Q_template) + noise * I))")
     t_chol_access = get(t_spec, :is_static, false) ? "spec_registry[:$(t_key)].cholesky_factor" : (hasproperty(t_spec.hyper, :cholesky_factor) ? "spec_registry[:$(t_key)].hyper.cholesky_factor" : "cholesky(Symmetric(Matrix(spec_registry[:$(t_key)].hyper.Q_template) + noise * I))")
     K = get(M, :outcomes_N, 1)
@@ -2485,21 +2215,10 @@ function _generate_st_interaction_block(M::NamedTuple, s_spec, t_spec, is_multiv
 
     """
     end
-
-
     return interaction_code
-
 end
-
- 
-
-
 """
-
     _generate_householder_reflection_block(M::NamedTuple, is_multivariate::Bool, eta_name::String)
-
-
-
 Generates Turing code for the Householder reflection (spectral orientation) feature.
 
 This allows for rotating the latent space in multivariate models to better align signals,
@@ -2511,8 +2230,6 @@ function _generate_householder_reflection_block(M::NamedTuple, is_multivariate::
     if !is_multivariate || !get(M, :spectral_orientation, false)
         return "", ""
     end
-
-
 
     K = M[:outcomes_N]
     priors_str = """
@@ -2530,12 +2247,9 @@ function _generate_householder_reflection_block(M::NamedTuple, is_multivariate::
     return priors_str, update_str
 end
 
-
-
 """
 
     _generate_nested_model_block(M::NamedTuple, is_multivariate::Bool, main_eta_name::String)
-
 
 Generates the code block for nested sub-models.
 # Version
@@ -2555,7 +2269,7 @@ function _generate_nested_model_block(
             prefix = isempty(parent_prefix) ? string(key) : "$(parent_prefix)_$(key)"
             sub_data_var = "sub_M_$(prefix)"
             sub_data_accessor = "$(parent_data_ref).nested_components[:$(key)]"
-            # 1. Define linking parameters based on coupling mode and strata
+            # Define linking parameters based on coupling mode and strata
             coupling = get(sub_M, :coupling, get(sub_M, :interaction, :additive))
             is_tensor = coupling == :tensor && get(sub_M, :is_multistrata, false)
             is_moderated = coupling == :moderated
@@ -2786,16 +2500,6 @@ function _generate_nested_model_block(
 
 end
 
-
-
-
-
-
-
-
-
-
-
 """
     _process_fixed_effects!(M::Dict, fixed_effects_vars::Vector{String})
 Processes all fixed effect variables from the formula.
@@ -2841,12 +2545,9 @@ function _process_fixed_effects!(M::Dict, fixed_effects_vars::Vector{String})
         M[:Xfixed] = Matrix(Xfixed_named)
     end
 
-
     M[:Xfixed_N] = size(M[:Xfixed], 2)
     M[:Xfixed_names] = size(Xfixed_named, 2) > 0 ? names(Xfixed_named, 2) : Symbol[]
     M[:Xfixed_applied_formula] = applied_formula
-
-
 
     # Process Errors-in-Variables (EIV) standard deviations
     eiv_dict = get(M, :fixed_effects_eiv, Dict{Symbol, Any}())
@@ -2891,15 +2592,8 @@ function _process_fixed_effects!(M::Dict, fixed_effects_vars::Vector{String})
             end
         end
     end
-
     M[:Xfixed_eiv_map] = eiv_map
-
 end
-
-
-
-
-
 """
 
     _canonical_term_string(term::StatsModels.AbstractTerm)
@@ -2927,7 +2621,6 @@ function _canonical_term_string(term::StatsModels.AbstractTerm)
     end
 
 end
-
 
 """
     _precompute_static_components!(M::Dict)
@@ -3143,8 +2836,6 @@ function _process_lhs!(
             for spec in reverse(likelihood_specs); merge!(merged_params, spec); end
             M[:likelihood_specs] = [merged_params]
         end
-
-
 
     else
 
@@ -3484,7 +3175,7 @@ function _process_fixed_effects_priors!(M::Dict)
     for (key, prior) in custom_priors
         norm_key = replace(string(key), r"\s*[\*:]\s*" => "&")
         norm_key = replace(norm_key, r"\s*&\s*" => "&")
-        
+
         if occursin("&", norm_key)
             parts = sort(Base.split(norm_key, '&'))
             norm_key = join(parts, '&')
@@ -3840,11 +3531,11 @@ macro tbm(exprs...)
     end
     # --- prepare for insertion into generated call ---
     #
-    # `formula_expr` can be three different things:
+    # `formula_expr` can take three forms:
     #
-    #   1. DSL syntax written inline -- `likelihood(y) ~ intercept()`.
-    #   2. A `String` literal -- `formula = "y ~ x"`. Used directly.
-    #   3. A variable or expression evaluated at run time.
+    #   - DSL syntax written inline -- `likelihood(y) ~ intercept()`.
+    #   - A `String` literal -- `formula = "y ~ x"`, used directly.
+    #   - A variable or expression evaluated at run time.
     formula_runtime = if formula_expr isa String
         nothing
     elseif formula_expr isa Symbol
@@ -3869,9 +3560,6 @@ macro tbm(exprs...)
     end
 end
 
-# Backward-compatibility aliases
-const var"@TethysBayes" = var"@tbm"
-const var"@bstm" = var"@tbm"
 """
     _print_param(name, value, status; indent=4)
 A helper function to print a single parameter with its value and status in a
@@ -3894,22 +3582,17 @@ function _print_param(name, value, status; indent=4)
     println("$indent_str- $(rpad(name, 20)): $(value_str)  $status_str")
 end
 
-
-
 """
-
     _print_finalized_parameters(config::NamedTuple)
-Prints a comprehensive and well-formatted summary of all finalized parameters for each
-module used in the `TethysBayes` model. This function is called when `verbose=true`.
-It details the configuration for the likelihood, intercept, fixed effects, and all
-random/smooth components. For each parameter, it shows the final value that will be
-used in the model and indicates whether this value was explicitly provided by the user
-or if it was assigned a system default. This provides clarity on the model's exact
-specification before sampling begins.
+
+Prints a formatted summary of all finalized parameters for each module in the
+`TethysBayes` model when `verbose=true`. Reports the configuration for the likelihood,
+intercept, fixed effects, and random or smooth components, indicating whether each
+value was user-supplied or assigned a default.
 """
 function _print_finalized_parameters(config::NamedTuple)
     println("\n--- Finalized Model Configuration ---")
-    # 1. Likelihood Configuration
+    # Likelihood Configuration
     println("\n[ Likelihood ]")
     lik_param_defs = [
         (:family, "gaussian"), (:log_offsets, "0.0"), (:weights, "1.0"),
@@ -3928,7 +3611,7 @@ function _print_finalized_parameters(config::NamedTuple)
             _print_param(p_name, final_val, status)
         end
     end
-    # 2. Intercept Configuration
+    # Intercept Configuration
     println("\n[ Intercept ]")
     if config.add_intercept
         is_user_provided = haskey(config,
@@ -3938,7 +3621,7 @@ function _print_finalized_parameters(config::NamedTuple)
     else
         println("  - Intercept removed from model.")
     end
-    # 3. Fixed Effects Configuration
+    # Fixed Effects Configuration
     if get(config, :Xfixed_N, 0) > 0
         println("\n[ Fixed Effects ]")
         println("  Formula: ~ $(config.Xfixed_applied_formula.rhs)")
@@ -3955,7 +3638,7 @@ function _print_finalized_parameters(config::NamedTuple)
             _print_param(name, prior_obj, is_default ? :default : :user; indent=4)
         end
     end
-    # 4. Model Components (random, smooth, etc.)
+    # Model Components (random, smooth, etc.)
     if !isempty(config.components)
         println("\n[ Model Components ]")
         for spec in config.components
@@ -4141,9 +3824,6 @@ function TethysBayes_core(formula::String, data::DataFrame, calling_module::Modu
     return model_instance
 end
 
-
-
-
 """
 
     TethysBayes_core(formula::String, data::DataFrame; kwargs...)
@@ -4158,20 +3838,14 @@ model's evaluation scope to the `Main` module.
 # Returns
 - An instantiated Turing model object.
 """
-
 function TethysBayes_core(formula::String, data::DataFrame; kwargs...)
-
     return TethysBayes_core(formula, data, Main; kwargs...)
-
 end
-
 
 function TethysBayes_core(formula::Union{Expr, Symbol}, data::DataFrame, calling_module::Module=Main;
     kwargs...)
     return TethysBayes_core(string(formula), data, calling_module; kwargs...)
 end
-
-
 
 """
 
@@ -4229,7 +3903,6 @@ function TethysBayes_core(
     return model_instance
 end
 
-
 """
     _streamline_multivariate_updates(text::String)::String
 Streamlines generated Turing code for multivariate models to eliminate dynamic array
@@ -4251,7 +3924,6 @@ function _streamline_multivariate_updates(text::String)::String
     )
     return s2
 end
-
 
 """
 
@@ -4282,13 +3954,12 @@ function TethysBayes_text_assembler(M::NamedTuple, model_func_name::Symbol)
 
     outcomes_N = get(M, :outcomes_N, 1)
     spec_registry = Dict{Symbol, Any}()
-    
+
     priors_acc = String[]
     updates_acc = String[]
     likelihood_acc = String[]
     main_spatial_spec = nothing
     main_temporal_spec = nothing
-    
 
     has_custom_likelihood_from_component = any(
         spec -> (spec.component_obj isa PointProcess || (hasproperty(spec.component_obj,
@@ -4317,8 +3988,6 @@ function TethysBayes_text_assembler(M::NamedTuple, model_func_name::Symbol)
             push!(updates_acc, get_updates(spec.component_obj, spec, arch, nothing, M))
         end
     end
-
-
 
     for spec in M.components
 
@@ -4353,7 +4022,6 @@ function TethysBayes_text_assembler(M::NamedTuple, model_func_name::Symbol)
         end
     end
 
-
     push!(priors_acc, _generate_likelihood_section(M, is_multivariate))
     st_interaction_block = _generate_st_interaction_block(M, main_spatial_spec,
         main_temporal_spec, is_multivariate, eta_name)
@@ -4375,7 +4043,7 @@ function TethysBayes_text_assembler(M::NamedTuple, model_func_name::Symbol)
     end
 
     push!(likelihood_acc, final_likelihood)
-    
+
     # --- Assemble the final model string ---
     function _indent_block(text::String, level=1)
         if isempty(strip(text)) return "" end
@@ -4530,7 +4198,6 @@ function resolve_technical_primitive(module_metadata::Dict{Symbol, Any}, M, prio
     return constructor_func(resolved_priors, m_params)
 end
 
-
 """
     _zero_null_modes!(diag_D::AbstractVector, L::AbstractVector; rel_tol=1e-10)
 
@@ -4579,7 +4246,6 @@ function _zero_null_modes!(diag_D::AbstractVector, L::AbstractVector; rel_tol::R
     return null_idx
 end
 
-
 """
     build_structure_template(
         model_type::Symbol,
@@ -4594,18 +4260,18 @@ For spatial models with an adjacency matrix `W` (:icar, :besag, :bym2, :leroux,
 :localadaptive), automatically performs connected component analysis to detect
 disconnected components (sub-graphs) and isolated units (graph islands).
 # Mathematical Formulation
-1. **Single Connected Graph (K = 1)**:
-   The singular spatial Laplacian is:
-   Q = D - W_sym
-   where W_sym = (W + W') / 2 (symmetrized binary adjacency) and
-   D = diag(sum_j W_sym[i, j]).
-   With rank deficiency 1 and null vector 1_n / sqrt(n), the scaling
-   factor s is the geometric mean of the n - 1 positive eigenvalues
-   (Riebler et al., 2016):
-   s = exp( (1 / (n - 1)) * sum_{j=2}^n log(lambda_j) )
-   The normalized precision matrix is Q* = Q / s.
-2. **Disconnected Graphs & Islands (K > 1, Freni-Sterrantino et al., 2018)**:
-   When the adjacency graph consists of K disjoint components C_1, ..., C_K:
+- **Single Connected Graph (K = 1)**:
+  The singular spatial Laplacian is:
+  Q = D - W_sym
+  where W_sym = (W + W') / 2 (symmetrized binary adjacency) and
+  D = diag(sum_j W_sym[i, j]).
+  With rank deficiency 1 and null vector 1_n / sqrt(n), the scaling
+  factor s is the geometric mean of the n - 1 positive eigenvalues
+  (Riebler et al., 2016):
+  s = exp( (1 / (n - 1)) * sum_{j=2}^n log(lambda_j) )
+  The normalized precision matrix is Q* = Q / s.
+- **Disconnected Graphs & Islands (K > 1, Freni-Sterrantino et al., 2018)**:
+  When the adjacency graph consists of K disjoint components C_1, ..., C_K:
    - **Sub-graph Island Normalization (`island_handling = :normalize`)**:
      For each sub-graph C_k with size n_k = |C_k| >= 2, the sub-graph
      Laplacian Q_k is extracted and scaled by its individual sub-graph factor:
@@ -4928,7 +4594,6 @@ function build_structure_template(
         matrix_deflated = Q_deflated
     )
 end
-
 
 """
     _compute_scaling_factor(evals::Vector{Float64}, rank_deficiency::Int)
@@ -5302,7 +4967,8 @@ function create_fixed_design(
 end
 """
     show_model(m::DynamicPPL.Model)
-Displays a comprehensive and well-formatted summary of the `TethysBayes` model configuration,
+
+Displays a formatted summary of the `TethysBayes` model configuration,
 including likelihoods, priors, and component-specific parameters.
 # Version
 v1.0.0
@@ -5568,9 +5234,7 @@ function model_pseudocode(m::DynamicPPL.Model)
             p_names = generate_full_variable_names(spec, config.model_arch,
                 1) # Use 1 for pseudo-code
             if hasproperty(p_names, :latent_field)
-                # This is a simplification; actual update logic is more complex and depends
-                #   on structure.
-                # For pseudo-code, we show a generic addition.
+                # Pseudo-code displays a generic addition; actual update logic depends on structure.
                 if is_multivariate
                     push!(lines, "    $(eta_var_name) .+= $(p_names.latent_field)[M.s_idx, :]") # Example for spatial/temporal
                 else
@@ -6550,13 +6214,8 @@ function _distribution_to_string(d::Distribution)
         return string(d)
     end
 end
-
-
-
 """
-
     _compute_block_init_epsilon(dim::Int, key::Union{Symbol, String, Nothing}, init_ϵ,
-
       min_ϵ::Real, max_ϵ::Real)::Float64
 
 Calculates or retrieves a well-conditioned initial proposal step size (ϵ) for an HMC/NUTS
@@ -6586,29 +6245,15 @@ function _compute_block_init_epsilon(
             return val == 0.0 ? 0.0 : Float64(clamp(val, min_ϵ, max_ϵ))
         end
     end
-
-
-
     # Default :auto / precomputed proposal heuristic:
-
     # 0.2 * dim^(-1/4), clamped to [min_ϵ, min(max_ϵ, 0.25)]
-
     # Prevents large initial leapfrog overshoots on low-dimensional GLM blocks (intercept/slopes)
-
     scale_factor = 0.2 * (max(dim, 1)^(-0.25))
-
     effective_max = min(max_ϵ, 0.25)
-
     return Float64(clamp(scale_factor, min_ϵ, effective_max))
-
 end
-
-
-
 """
-
     _compute_block_max_depth(key::Union{Symbol, String, Nothing}, max_depth::Union{Int,
-
       Dict, Symbol, Nothing}, hyper=nothing)::Int
 
 Determines maximum tree depth for NUTS trajectory doubling in block `key`.
@@ -6634,7 +6279,6 @@ function _compute_block_max_depth(
         end
     end
 
-
     # Automatic spectral condition number estimation:
     # L_steps ≈ π * sqrt(κ), where κ = λ_max / λ_min
     if !isnothing(hyper) && hasproperty(hyper, :L)
@@ -6646,19 +6290,10 @@ function _compute_block_max_depth(
             return clamp(theoretical_depth, 4, 10)
         end
     end
-
-
-
     return 10
-
 end
-
-
-
 """
-
     _compute_block_target_acceptance(key::Union{Symbol, String, Nothing}, target_acceptance,
-
       hyper=nothing)::Float64
 
 Determines optimal target acceptance rate (δ) for HMC/NUTS block `key`.
@@ -6692,26 +6327,21 @@ function _compute_block_target_acceptance(
         end
     end
 
-
-
     return 0.80
 
 end
 
-
-
 """
-
     _compute_block_adaptation_steps(key, adaptation_steps, dim, hyper=nothing,
       n_samples=nothing; use_dense_metric=false)::Int
-Calculates the mathematically principled number of warmup/adaptation steps for an MCMC block.
-Accounts for:
-1. Metric estimation dimension: Diagonal metric requires O(sqrt(D)) variance exploration;
-  Dense metric requires O(D) covariance samples.
-2. Dual averaging convergence: Step-size dual averaging requires ~150-300 iterations to
+
+Calculates the number of warmup/adaptation steps for an MCMC block, accounting for:
+- Metric estimation dimension: Diagonal metric requires O(sqrt(D)) variance exploration;
+  dense metric requires O(D) covariance samples.
+- Dual averaging convergence: Step-size dual averaging requires ~150-300 iterations to
   stabilize within ±5% error.
-3. Condition number (κ): High condition numbers (> 1000) require extended settling.
-4. Total sample ceiling (if n_samples provided).
+- Condition number (κ): High condition numbers (> 1000) require extended settling.
+- Total sample ceiling (if n_samples provided).
 """
 function _compute_block_adaptation_steps(
     key::Union{Symbol, String, Nothing},
@@ -7038,17 +6668,17 @@ assigning specialized samplers to parameter blocks with Roberts & Rosenthal (200
 dimensional step-size scaling (ϵ ~ O(D^(-1/4))), dual-averaging warmup lengths,
 spectral condition-number depth bounds, and adaptive Euclidean metric conditioning.
 # Mathematical Principles
-1. **Dimensional Step Scaling**: Initial proposal step sizes scale as ϵ ~ 0.2 * D^(-1/4),
-   mitigating leapfrog energy drift in high-dimensional latent random fields while
-   preventing initial trajectory overshoots.
-2. **Spectral Manifold Tuning**: In spatial GMRF models with graph Laplacian eigenvalue
-   spectrum λ, trajectory length scales as L* ≈ π * sqrt(κ) where κ = λ_max / λ_min,
-   bounding tree depth to prevent trajectory loops and U-turns.
-3. **Metric Selection**: `DenseEuclideanMetric` is applied for moderate parameter dimensions
-   (2 <= D <= 50) when `use_dense_metric_for_components=true` to capture cross-parameter
-   covariance without incurring cubic numerical instability.
-4. **Support-Aware Partitioning**: Discrete parameters are isolated into Particle Gibbs (PG),
-   bounded parameters into Slice sampling, and continuous parameters into condition-adapted NUTS.
+- **Dimensional Step Scaling**: Initial proposal step sizes scale as ϵ ~ 0.2 * D^(-1/4),
+  mitigating leapfrog energy drift in high-dimensional latent random fields while
+  preventing initial trajectory overshoots.
+- **Spectral Manifold Tuning**: In spatial GMRF models with graph Laplacian eigenvalue
+  spectrum λ, trajectory length scales as L* ≈ π * sqrt(κ) where κ = λ_max / λ_min,
+  bounding tree depth to prevent trajectory loops and U-turns.
+- **Metric Selection**: `DenseEuclideanMetric` is applied for moderate parameter dimensions
+  (2 <= D <= 50) when `use_dense_metric_for_components=true` to capture cross-parameter
+  covariance without incurring cubic numerical instability.
+- **Support-Aware Partitioning**: Discrete parameters are isolated into Particle Gibbs (PG),
+  bounded parameters into Slice sampling, and continuous parameters into condition-adapted NUTS.
 # Arguments
 - `model_obj::DynamicPPL.Model`: The instantiated Turing model.
 - `sampler_choice`: A specific sampler instance, or a Symbol (`:auto`, `:nuts`, `:hmc`,
@@ -7394,7 +7024,7 @@ standardized 2D `Matrix{Float64}` of size `(n_samples, dim)`.
 """
 function extract_param_matrix(chain, var_id::Union{Symbol, AbstractString, DynamicPPL.VarName};
     expected_dim::Union{Int, Nothing}=nothing)::Matrix{Float64}
-    # 1. Normalize identifier to Symbol and clean base string
+    # Normalize identifier to Symbol and clean base string
     raw_str = string(var_id)
     clean_str = replace(raw_str, r"^Parameter\((.*)\)$" => s"\1", r"^parameters\." => "",
         r"^:+" => "")
@@ -7415,7 +7045,7 @@ function extract_param_matrix(chain, var_id::Union{Symbol, AbstractString, Dynam
         end
     catch
     end
-    # 2. Extract column/variable data robustly across chain formats
+    # Extract column/variable data across chain formats
     col_data = try
         chain[base_sym]
     catch
@@ -7494,8 +7124,8 @@ function extract_param_matrix(chain, var_id::Union{Symbol, AbstractString, Dynam
         end
         param_data_array = chol_mat
     end
-    # 3. Standardize dimensions to Matrix{Float64} of shape (total_samples, dim)
-    
+    # Standardize dimensions to Matrix{Float64} of shape (total_samples, dim)
+
     # Case A: Elements are AbstractArrays (e.g. Vector{Vector{Float64}} from
     #   VNChain/FlexiChain vector params)
     if eltype(param_data_array) <: AbstractArray
@@ -7622,7 +7252,7 @@ Monte Carlo draws are generated via the approximate posterior:
   `n_samples` (or the original `res` if it is already a recognized MCMC chain).
 """
 function convert_to_chains(res, model=nothing, n_samples::Int=100; kwargs...)
-    # 0. Pass through if already a chain or table
+    # Pass through if already a chain or table
     if res isa DataFrame || res isa AbstractDict ||
        occursin("FlexiChain", string(typeof(res))) ||
        occursin("VNChain", string(typeof(res))) ||
@@ -7631,7 +7261,7 @@ function convert_to_chains(res, model=nothing, n_samples::Int=100; kwargs...)
     end
     n_samples = max(1, n_samples)
     d = Dict{Symbol, Any}()
-    # 1. ModeResult (ML / MAP)
+    # ModeResult (ML / MAP)
     if (hasproperty(res, :params) && hasproperty(res, :optim_result)) ||
        occursin("ModeResult", string(typeof(res)))
         params = hasproperty(res, :params) ? res.params : res
@@ -7654,7 +7284,7 @@ function convert_to_chains(res, model=nothing, n_samples::Int=100; kwargs...)
             end
         end
         return d
-    # 2. Variational Inference (VIResult or VariationalPosterior)
+    # Variational Inference (VIResult or VariationalPosterior)
     elseif hasproperty(res, :q) ||
            occursin("VIResult", string(typeof(res))) ||
            occursin("VariationalPosterior", string(typeof(res)))
@@ -7722,8 +7352,6 @@ function TethysBayes_sample(model::DynamicPPL.Model, n_samples::Int; kwargs...)
     sampler = get_optimal_sampler(model; sampler_kwargs...)
     return TethysBayes_sample(model, sampler, n_samples; n_chains=n_chains, sample_kwargs...)
 end
-
- 
 
 """
     TethysBayes_sample(model, sampler, n_samples; n_chains=1, kwargs...)
@@ -8263,7 +7891,7 @@ function _generate_offset_block(M::NamedTuple, is_multivariate::Bool, eta_name::
         return "$(eta_name) .+= M.log_offsets"
     else
         # For univariate models, eta_name is `eta` (an N-element vector).
-        # M.log_offsets is an N x 1 matrix, so we must select the first column.
+        # M.log_offsets is an N x 1 matrix; select the first column.
         return "$(eta_name) = $(eta_name) .+ M.log_offsets[:, 1]"
     end
 end
@@ -8545,13 +8173,13 @@ where:
 - \$\\mathbf{L}\$ is the \$P \\times K\$ matrix of factor loadings (eigenvectors).
 - \$\\mathbf{E}\$ is the residual noise matrix.
 This processor prepares the data for the model by:
-1.  Extracting the specified variables from the main data frame.
-2.  Centering the data matrix by subtracting the column means, a standard
-    pre-processing step for PCA.
-3.  Validating that the number of requested factors is less than the number of
-    input variables.
-4.  Pre-calculating indices needed for the Householder transformation, which is used
-    to construct the orthonormal loadings matrix \$\\mathbf{L}\$ in a numerically stable way.
+- Extracting the specified variables from the main data frame.
+- Centering the data matrix by subtracting the column means, a standard
+  pre-processing step for PCA.
+- Validating that the number of requested factors is less than the number of
+  input variables.
+- Pre-calculating indices needed for the Householder transformation, which is used
+  to construct the orthonormal loadings matrix \$\\mathbf{L}\$ in a numerically stable way.
 # Inputs (from `mod_data`)
 - `variables`: A `Vector` of `Symbol`s specifying the columns in the data to be
   used for PCA.
@@ -8784,7 +8412,7 @@ function process_localadaptive_module!(opt_dict, mod_data, registries, hyperprio
     if s_N == 0
         error("The `localadaptive` model requires a spatial context (`s_N`), but it has not been established. Ensure a spatial variable and adjacency matrix `W` are provided.")
     end
-    
+
     data = opt_dict[:data]
 
     # The localadaptive model requires centroids for clustering.
@@ -8839,23 +8467,23 @@ function process_localadaptive_module!(opt_dict, mod_data, registries, hyperprio
     end
     params = mod_data[:params]
     n_clusters = get(params, :n_clusters, 5)
-    
+
     if length(centroids) < n_clusters
         @warn "Number of spatial units ($(length(centroids))) is less than the requested number of clusters ($n_clusters). Adjusting n_clusters to $(length(centroids))."
         n_clusters = length(centroids)
     end
-    
+
     # Clustering.jl expects a [dims x n_points] matrix
     centroids_matrix = hcat([c.x for c in centroids], [c.y for c in centroids])'
-    
+
     # Perform k-means clustering on the centroids
     kmeans_result = kmeans(centroids_matrix, n_clusters; maxiter=200, display=:none)
-    
+
     # The assignments map each of the s_N centroids to a cluster. This vector now has the
     #   correct length.
     opt_dict[:cluster_assignments] = assignments(kmeans_result)
     opt_dict[:n_clusters] = nclusters(kmeans_result)
-    
+
     return true
 end
 """
@@ -8956,12 +8584,9 @@ function process_nested_module!(opt_dict, mod_data, registries, hyperpriors)
     return false
 end
 
-
-
 """
 
     process_random_module!(opt_dict, mod_data, registries, hyperpriors)
-
 
 Processes a `random()` module call from the formula. This function is a central
 part of the model configuration pipeline. Its primary responsibility is to set up
@@ -9014,7 +8639,6 @@ function process_random_module!(
         end
     end
 
-
     # Ensure key is present
     if !haskey(mod_data, :key) || mod_data[:key] == Symbol("") ||
        isempty(string(mod_data[:key]))
@@ -9025,12 +8649,10 @@ function process_random_module!(
         end
     end
 
-
-
-    # 1. Infer the structure (:spatial, :temporal, :smooth, etc.)
+    # Infer the structure (:spatial, :temporal, :smooth, etc.)
     structure = _infer_structure_from_args(mod_data[:variables], mod_data[:params])
     mod_data[:params][:structure] = structure
-    # 2. Process based on the inferred structure, setting up shared indices in opt_dict
+    # Process based on the inferred structure, setting up shared indices in opt_dict
     if structure == :spatial
         variables = mod_data[:variables]
         s_var_sym = if !isempty(variables)
@@ -9254,8 +8876,6 @@ function process_random_module!(
         end
     end
 
-
-
     calling_mod = get(opt_dict, :calling_module, Main)
 
     # Register W from component params if present
@@ -9293,17 +8913,17 @@ function process_random_module!(
         end
     end
 
-    # 3. Create the component object
+    # Create the component object
     component_obj = resolve_technical_primitive(
         mod_data, NamedTuple(opt_dict), hyperpriors, opt_dict[:prior_scheme]
     )
     mod_data[:component_obj] = component_obj
 
-    # 4. Get precomputes
+    # Get precomputes
     M_nt = NamedTuple(opt_dict)
     precomputes = get_precomputes(component_obj, M_nt, mod_data)
 
-    # 5. Create the final specification object
+    # Create the final specification object
     spec = (
         key=Symbol(mod_data[:key]), 
         structure=mod_data[:params][:structure], 
@@ -9312,11 +8932,11 @@ function process_random_module!(
         params=mod_data[:params], 
         hyper=precomputes
     )
-    
-    # 6. Add the final spec to the main components list
+
+    # Add the final spec to the main components list
     push!(registries[:components], spec)
 
-    # 7. Return false to signal to TethysBayes_config that this component is fully processed
+    # Return false to signal to TethysBayes_config that this component is fully processed
     return false
 end
 """
@@ -9401,14 +9021,8 @@ function adjacency_to_bipartite(W::AbstractMatrix; force_bipartite::Bool=true)
         is_natural = is_bipartite
     )
 end
-
-
-
 """
-
     process_interact_module!(opt_dict, mod_data, registries, hyperpriors)
-
-
 Processes interaction modules created by operators like `|>`, `∘`, and `⊗`.
 
 # Arguments
@@ -9426,10 +9040,10 @@ function process_interact_module!(opt_dict, mod_data, registries, hyperpriors)
     if isnothing(op) || isempty(components)
         return false
     end
-    
+
     if op == :composition && length(components) == 2
         outer_node, inner_node = components[1], components[2]
-        
+
         if outer_node.module_type == :pointprocess
             return true
         end
@@ -9443,24 +9057,24 @@ function process_interact_module!(opt_dict, mod_data, registries, hyperpriors)
             if isempty(modifier_vars)
                 @warn "The modifier component (smooth) of a composition operator is missing variables. Skipping."; return false
             end
-            
+
             # Corrected call: Use process_random_module! for the smooth component.
             smooth_mod_data = Dict(:type => :random, :variables => modifier_vars,
                 :params => inner_node.args)
             process_random_module!(opt_dict, smooth_mod_data, registries, hyperpriors)
-            
+
             mod_data[:type] = :nonstationary_variance
             mod_data[:params][:base_node] = outer_node
             mod_data[:params][:modifier_node] = inner_node
             mod_data[:params][:modifier_basis_key] = Symbol(join(modifier_vars, "_"))
-            
+
             return true 
         end
     end
 
     if op == :pipe && length(components) == 2
         node1, node2 = components[1], components[2]
-        
+
         if node1.module_type == :random && !haskey(node1.args, :structure)
             args1 = copy(node1.args); args1[:vars] = get(node1.args, :positional_args, [])
             node1.args[:structure] = _infer_structure_from_args(args1)
@@ -9492,21 +9106,21 @@ function process_interact_module!(opt_dict, mod_data, registries, hyperpriors)
             if isempty(dynamic_vars)
                 error("The dynamic part of a pipe operator (e.g., a smoother) must have a variable.")
             end
-            
+
             # Corrected call: Use process_random_module! for the smooth component.
             smooth_mod_data = Dict(:type => :random, :variables => dynamic_vars,
                 :params => dynamic_node.args)
             process_random_module!(opt_dict, smooth_mod_data, registries, hyperpriors)
-            
+
             state_node = node2
             # Corrected call: Use process_random_module! for the spatial component.
             spatial_mod_data = Dict(:type => :random, :variables => get(state_node.args,
                 :positional_args, []), :params => state_node.args)
             process_random_module!(opt_dict, spatial_mod_data, registries, hyperpriors)
-            
+
             mod_data[:params][:dynamic_component_node] = dynamic_node
             mod_data[:params][:state_component_node] = state_node
-            
+
             return true
 
         elseif is_svc
@@ -9518,17 +9132,17 @@ function process_interact_module!(opt_dict, mod_data, registries, hyperpriors)
             end
             covariate_name = Symbol(cov_args[1])
             spatial_vars = get(spatial_node.args, :positional_args, [])
-            
+
             process_random_module!(opt_dict, Dict(:type => :spatial,
                 :params => spatial_node.args, :variables => spatial_vars), registries,
                 hyperpriors)
-            
+
             mod_data[:type] = :svc
             mod_data[:variables] = [covariate_name, spatial_vars...]
             mod_data[:params][:covariate] = covariate_name
             mod_data[:params][:positional_args] = spatial_vars
             mod_data[:params][:spatial_model_spec] = spatial_node
-            
+
             inner_comp_type = Symbol(get(spatial_node.args, :model, :icar))
             inner_obj = resolve_technical_primitive(
                 Dict(:key => "inner", :type => inner_comp_type, :params => spatial_node.args,
@@ -9556,7 +9170,7 @@ function process_interact_module!(opt_dict, mod_data, registries, hyperpriors)
             mod_data[:variables] = [covariate_name, temporal_vars...]
             mod_data[:params][:covariate] = covariate_name
             mod_data[:params][:temporal_model_spec] = temporal_node
-            
+
             inner_comp_type = Symbol(get(temporal_node.args, :model, :ar1))
             inner_obj = resolve_technical_primitive(
                 Dict(:key => "inner", :type => inner_comp_type, :params => temporal_node.args,
@@ -9565,11 +9179,11 @@ function process_interact_module!(opt_dict, mod_data, registries, hyperpriors)
             )
             mod_data[:params][:inner_model_obj] = inner_obj
             return true
-            
+
         elseif is_svar
             temporal_node = node1
             spatial_node = node2
-            
+
             process_random_module!(opt_dict, Dict(:type => :temporal,
                 :params => temporal_node.args, :variables => get(temporal_node.args,
                 :positional_args, [])), registries, hyperpriors)
@@ -9583,13 +9197,8 @@ function process_interact_module!(opt_dict, mod_data, registries, hyperpriors)
             return true
         end
     end
-
-
-
     if op == :kronecker_product
-
         if haskey(mod_data[:params], :sigma)
-
             prior_val = mod_data[:params][:sigma]
 
             calling_mod = get(opt_dict, :calling_module, Main)
@@ -9657,12 +9266,8 @@ function process_interact_module!(opt_dict, mod_data, registries, hyperpriors)
 
     end
 
-    
     return true
 end
-
-
-
 
 """
 
@@ -9780,27 +9385,16 @@ function _process_mosaic_grouping!(opt_dict, mod_data)
         error("Invalid `mosaic` parameter. Must be `:kmeans` or a Symbol pointing to a grouping column.")
     end
 
-
-
     # Create the observation-level grouping column needed by the `mixed` processor.
 
     s_idx_lookup = haskey(opt_dict, :s_idx) ? opt_dict[:s_idx] :
 
                    (hasproperty(opt_dict[:data], :s_idx) ? opt_dict[:data].s_idx : 1:nrow(data))
     opt_dict[:data][!, group_col_name] = cluster_assignments[s_idx_lookup]
-    
-
     return (group_col_name=group_col_name, n_regions=n_regions)
-
 end
-
-
-
 """
-
     process_sciml_module!(opt_dict::Dict, mod_data::Dict, registries::Dict, hyperpriors::Dict)
-
-
 
 Processes the `sciml()` module call, validating arguments and setting up temporal context.
 This version is CPU-only.
@@ -9814,7 +9408,7 @@ function process_sciml_module!(
     variables = mod_data[:variables]
 
     calling_mod = get(opt_dict, :calling_module, Main)
-    # 1. Set up temporal context from the time index variable.
+    # Set up temporal context from the time index variable.
     time_var_sym = if !isempty(variables)
         Symbol(variables[1])
     else
@@ -9832,7 +9426,7 @@ function process_sciml_module!(
     opt_dict[:t_N] = tu_meta.N_cat
     opt_dict[:t_idx_var] = time_var_sym
     opt_dict[:t_coords] = data[!, time_var_sym] # Store original time coordinates for interpolation.
-    # 2. Validate and evaluate all required SciML parameters.
+    # Validate and evaluate all required SciML parameters.
     required_args = [:model_function, :initial_state_prior, :parameter_priors, :tspan, :solver]
     for arg in required_args
         if !haskey(params, arg)
@@ -9847,7 +9441,7 @@ function process_sciml_module!(
         end
     end
 
-    # 3. Evaluate optional SciML keyword arguments.
+    # Evaluate optional SciML keyword arguments.
     optional_args = [:saveat, :solver_kwargs]
     for arg in optional_args
         if haskey(params, arg)
@@ -9865,11 +9459,11 @@ function process_sciml_module!(
         end
     end
 
-    # 4. Store necessary evaluated parameters in the main model configuration.
+    # Store necessary evaluated parameters in the main model configuration.
     opt_dict[:sciml_solver] = params[:solver]
     opt_dict[:sciml_tspan] = params[:tspan]
     opt_dict[:sciml_saveat] = get(params, :saveat, 0.1) # Default saveat
-    # 5. Create and store a problem template.
+    # Create and store a problem template.
     initial_state_prior = params[:initial_state_prior]
     parameter_priors = params[:parameter_priors]
     u0_mean = mean(initial_state_prior)
@@ -9885,21 +9479,15 @@ function process_sciml_module!(
 
     opt_dict[:sciml_problem_templates][Symbol(mod_data[:key])] = prob_template
 
-
-
     return true
 end
 
-
-
 """
     process_dynamics_module!(opt_dict::Dict, mod_data::Dict, registries::Dict, hyperpriors::Dict)
-Processes the `dynamics()` module, ensuring spatial and temporal contexts are established.
-  self-contained and consistent with the refactored
-architecture. It no longer calls deprecated processors. Instead, it directly
-handles the setup of spatial and temporal indices from its own arguments, resolves
-the adjacency matrix `W`, and validates all necessary parameters for the specified
-mechanistic model.
+
+Processes the `dynamics()` module by establishing spatial and temporal indices from
+its arguments, resolving the adjacency matrix `W`, and validating parameters for the
+specified mechanistic model.
 # Arguments
 - `opt_dict`: The main model configuration dictionary (`M`).
 - `mod_data`: The parsed data for the `dynamics()` module.
@@ -9913,7 +9501,7 @@ function process_dynamics_module!(
     params = mod_data[:params]
     data = opt_dict[:data]
     variables = mod_data[:variables] # Positional arguments from the formula, e.g., s_idx, year
-    # 1. Validate and set up spatial and temporal indices from formula arguments.
+    # Validate and set up spatial and temporal indices from formula arguments.
     if length(variables) < 2
         s_var = _detect_spatial_unit_column(data; allow_nothing=true)
         t_var = _detect_time_column(data; allow_nothing=true)
@@ -9974,7 +9562,7 @@ function process_dynamics_module!(
     if !hasproperty(opt_dict[:data], :t_idx)
         opt_dict[:data][!, :t_idx] = tu_meta.idx
     end
-    # 2. Resolve adjacency matrix `W`.
+    # Resolve adjacency matrix `W`.
     # Prioritize `W` from the module's parameters, then fallback to global opt_dict.
     if haskey(params, :W)
         w_val = params[:W]
@@ -9995,12 +9583,12 @@ function process_dynamics_module!(
     if opt_dict[:s_N] != size(opt_dict[:W], 1)
         error("Number of unique spatial indices ($(opt_dict[:s_N])) does not match the dimension of the provided adjacency matrix W ($(size(opt_dict[:W], 1))).")
     end
-    # 3. Model Type Verification
+    # Model Type Verification
     model_type = string(get(params, :model, "none"))
     if model_type == "none"
         error("Dynamics module requires a 'model' parameter (e.g., model='advection').")
     end
-    # 4. Covariate and Parameter Validation
+    # Covariate and Parameter Validation
     if model_type in ["advection", "advection_diffusion"]
         if !haskey(params, :velocity_prior) && !haskey(opt_dict[:hyperpriors], "velocity")
             @warn "Advection model specified without explicit velocity priors. Using system defaults."
@@ -10011,9 +9599,9 @@ function process_dynamics_module!(
             @warn "Diffusion model specified without explicit diffusion priors. Using system defaults."
         end
     end
-    # 5. Mapping Spatiotemporal State
-    # We pre-calculate the spatiotemporal flat index (st_idx) to allow the
-    # code generator to map the [s_N, t_N] state matrix to the observation vector N.
+    # Mapping Spatiotemporal State
+    # Pre-calculate the spatiotemporal flat index (st_idx) so the code generator
+    # maps the [s_N, t_N] state matrix to the N-element observation vector.
     s_idx = opt_dict[:s_idx]
     t_idx = opt_dict[:t_idx]
     s_N = opt_dict[:s_N]

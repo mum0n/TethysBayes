@@ -8,78 +8,63 @@ models fitted with TethysBayes.
 # Mathematical Background
 
 ## Relative Risk (RR) and Odds Ratio (OR)
-1. **Log-Linear Models** (Poisson, Negative Binomial, Gamma, Exponential):
-   With canonical log link:
-   \$\\eta = \\log(\\mu) \\implies \\text{RR} = \\exp(\\beta)\$
-   Multiplicative effects are independent of the baseline population risk.
+- **Log-Linear Models** (Poisson, Negative Binomial, Gamma, Exponential):
+  With canonical log link:
+  \$\\eta = \\log(\\mu) \\implies \\text{RR} = \\exp(\\beta)\$
+  Multiplicative effects are independent of the baseline population risk.
 
-2. **Logistic Models** (Binomial, Beta):
-   With logit link:
-   \$\\eta = \\text{logit}(p) \\implies \\text{OR} = \\exp(\\beta)\$
-   Exact relative risk conversion conditional on baseline probability \$p_0\$:
-   \$\\text{RR} = \\frac{\\text{logistic}(\\text{logit}(p_0) + \\beta)}{p_0}\$
-   When \$p_0\$ is unobserved or rare (\$p_0 < 0.05\$), \$\\text{RR} \\approx \\text{OR}\$.
+- **Logistic Models** (Binomial, Beta):
+  With logit link:
+  \$\\eta = \\text{logit}(p) \\implies \\text{OR} = \\exp(\\beta)\$
+  Exact relative risk conversion conditional on baseline probability \$p_0\$:
+  \$\\text{RR} = \\frac{\\text{logistic}(\\text{logit}(p_0) + \\beta)}{p_0}\$
+  When \$p_0\$ is unobserved or rare (\$p_0 < 0.05\$), \$\\text{RR} \\approx \\text{OR}\$.
 
 ## Population Attributable Fraction (PAF)
-1. **Levin's Formulation (1953)**:
-   Used when exposure prevalence \$P(E) = p_{\\text{pop}}\$ is measured in the
-   total population (cohort or cross-sectional study design):
-   \$\\text{PAF} = \\frac{p_{\\text{pop}} (\\text{RR} - 1)}{1 + p_{\\text{pop}} (\\text{RR} - 1)} = \\frac{p_{\\text{pop}} (\\text{RR} - 1)}{p_{\\text{pop}} \\text{RR} + (1 - p_{\\text{pop}})}\$
+- **Levin's Formulation (1953)**:
+  Used when exposure prevalence \$P(E) = p_{\\text{pop}}\$ is measured in the
+  total population (cohort or cross-sectional study design):
+  \$\\text{PAF} = \\frac{p_{\\text{pop}} (\\text{RR} - 1)}{1 + p_{\\text{pop}} (\\text{RR} - 1)} = \\frac{p_{\\text{pop}} (\\text{RR} - 1)}{p_{\\text{pop}} \\text{RR} + (1 - p_{\\text{pop}})}\$
 
-2. **Miettinen's Formulation (1974)**:
-   Used when exposure prevalence \$P(E \\mid D) = p_{\\text{cases}}\$ is measured
-   among diseased cases (case-control study design):
-   \$\\text{PAF} = p_{\\text{cases}} \\frac{\\text{RR} - 1}{\\text{RR}}\$
+- **Miettinen's Formulation (1974)**:
+  Used when exposure prevalence \$P(E \\mid D) = p_{\\text{cases}}\$ is measured
+  among diseased cases (case-control study design):
+  \$\\text{PAF} = p_{\\text{cases}} \\frac{\\text{RR} - 1}{\\text{RR}}\$
 
-3. **Prevented Fraction (PF)**:
-   For protective exposures (\$\\text{RR} < 1\$), the fraction of potential disease
-   prevented by the exposure is:
-   \$\\text{PF} = \\frac{p_{\\text{pop}} (1 - \\text{RR})}{p_{\\text{pop}} (1 - \\text{RR}) + \\text{RR}}\$
+- **Prevented Fraction (PF)**:
+  For protective exposures (\$\\text{RR} < 1\$), the fraction of potential disease
+  prevented by the exposure is:
+  \$\\text{PF} = \\frac{p_{\\text{pop}} (1 - \\text{RR})}{p_{\\text{pop}} (1 - \\text{RR}) + \\text{RR}}\$
 
-4. **Model-Based Counterfactual PAF** (Greenland & Drescher 1993; Rockhill et al. 1998):
-   Full posterior counterfactual simulation comparing total expected cases under observed
-   exposures vs counterfactual unexposed scenarios (\$E_i = 0\$):
+- **Model-Based Counterfactual PAF** (Greenland & Drescher 1993; Rockhill et al. 1998):
+  Compares expected cases under observed exposures against counterfactual unexposed
+  scenarios (\$E_i = 0\$):
+  \$\\text{PAF}^{(s)} = \\frac{\\sum_{i=1}^N \\mu_i^{(s)}(\\mathbf{X}_i) - \\sum_{i=1}^N \\mu_i^{(s)}(\\mathbf{X}_i^*)}{\\sum_{i=1}^N \\mu_i^{(s)}(\\mathbf{X}_i)}\$
+  In `par_counterfactual`, this is approximated for a single fixed-effect coefficient via
+  \$\\exp(-\\beta_s \\Delta x_i)\$ with random effects held at their mean rather than
+  integrated over latent spatial or temporal fields.
 
-   :warning: **Scope correction.** This header previously claimed the form adjusts
-   "fully for confounders, spatial random effects (BYM2), and temporal trends".
-   It does not. `par_counterfactual` re-weights a **single fixed-effect coefficient**
-   by \$exp(-\beta_s \\Delta x_i)\$ and averages the resulting ratios. It does **not**
-   integrate over the spatial or temporal fields, and it does not hold the random
-   effects fixed while the exposure is flipped -- which is what a marginal
-   counterfactual requires. Treat the result as a *fixed-effect,
-   random-effects-at-their-mean* approximation. The truly marginal form is not
-   implemented.
+## Conditional versus Marginal Quantities
+In hierarchical models with Gaussian random effects \$u \\sim \\mathcal{N}(0, \\sigma^2)\$,
+conditional (reference-individual, \$u = 0\$) and marginal (population-averaged) quantities
+differ as follows:
+- **Risk ratio, log link** (Poisson, Negative Binomial): \$\\exp(\\beta)\$ is invariant under
+  marginalization because the common factor \$\\exp(\\sigma^2 / 2)\$ cancels in the ratio
+  \$\\mathbb{E}[\\exp(\\eta_0 + u + \\beta)] / \\mathbb{E}[\\exp(\\eta_0 + u)]\$.
+- **Risk ratio, logit link** (Binomial, Beta): the conditional ratio
+  \$\\text{logistic}(\\eta_0 + \\beta) / \\text{logistic}(\\eta_0)\$ differs from the marginal
+  ratio \$\\mathbb{E}[\\text{logistic}(\\eta_0 + u + \\beta)] / \\mathbb{E}[\\text{logistic}(\\eta_0 + u)]\$,
+  which requires numerical quadrature because the logistic function is convex below 0.5 and
+  concave above 0.5.
+- **Baseline risk/rate \$I_0\$**: evaluating the inverse link at the bare intercept yields a
+  reference-individual baseline. Under a log link, the population mean rate is
+  \$\\exp(\\eta_0 + \\sigma^2 / 2)\$; under a logit link, it is evaluated by Gauss-Hermite
+  quadrature. Because PAR is linear in \$I_0\$, it inherits this scaling.
 
-   ## What IS and IS NOT marginal
-
-   These formulas are **population (marginal)** quantities, but the code is often
-   **conditional**, and the two differ whenever the fitted model has random effects.
-   The distinctions, verified numerically in `scripts/_probe_rr.jl` and
-   `scripts/_verify_par_marginal.jl`:
-
-   - **Risk ratio, log link** (Poisson/negbin): \$exp(\\beta)\$ is already the *correct
-     marginal* RR. The \$exp(\\sigma^2/2)\$ factor is common to the exposed and unexposed
-     population means and **cancels in the ratio** (measured: 1.49182 exact). No
-     correction is needed or wanted.
-   - **Risk ratio, logit link** (binomial): the default path returns the *conditional* RR
-     \$logistic(\\eta_0 + \\beta) / logistic(\\eta_0)\$, evaluated at the random effect's
-     mean. The marginal RR requires integrating over the field's distribution. Measured at
-     \$\\eta_0 = -0.7, \\beta = 0.4, \\sigma = 0.9\$: conditional 1.28253 vs marginal
-     1.22998, so the conditional value **overstates by 4.3%**. Note this is not a uniform
-     inflation -- logistic is convex below 0.5 and concave above, so the sign of the gap
-     depends on \$\\eta_0\$ and no constant correction factor exists.
-   - **Baseline \$I_0\$** (used by PAR, AN and both PAF formulas): when inferred from the
-     bare intercept this is a **reference-individual** value, not the population mean.
-     For a log link the population mean rate is \$exp(\\eta_0 + \\sigma^2/2)\$, i.e. a
-     factor of \$exp(\\sigma^2/2)\$ = **1.4993** too large at \$\\sigma = 0.9\$; for a logit
-     link it needs quadrature. PAR is linear in \$I_0\$ and so carries the same factor.
-
-   Pass \`population_average=true\` to \`par_from_posterior\` to apply both corrections. It
-   requires the chain to expose \`sigma_<component_key>\` scales (it sums their variances,
-   excluding the \`y_sigma\` observation noise) and falls back to the conditional value with
-   a warning otherwise. The default is \`false\` so existing reported numbers do not change
-   silently. \`par_counterfactual\` remains non-marginal by construction -- see above.
-   \$\\text{PAF}^{(s)} = \\frac{\\sum_{i=1}^N \\mu_i^{(s)}(\\mathbf{X}_i) - \\sum_{i=1}^N \\mu_i^{(s)}(\\mathbf{X}_i^*)}{\\sum_{i=1}^N \\mu_i^{(s)}(\\mathbf{X}_i)}\$
+Setting `population_average=true` in `par_from_posterior` applies marginalization using the
+sum of component scale variances (`sigma_<component_key>`, excluding observation noise
+`y_sigma`), falling back to conditional values with a warning if no component scales are
+present in the chain.
 
 ## Population Attributable Risk (PAR / Rate Difference) and Attributable Number (AN)
 - **PAR (Absolute Rate Difference)**:
@@ -177,44 +162,16 @@ function extract_intercept_from_chain(chain)::Vector{Float64}
 end
 
 # ==============================================================================
-# Marginalizing a Gaussian random effect
+# Marginalization over Gaussian random effects
 # ==============================================================================
 #
-# PAF, PAR and the risk ratio are POPULATION quantities: they average over the
-# distribution of the latent field, not over a single individual. The fitted intercept
-# alone describes a *reference individual* (all covariates at 0, field at 0), so using it
-# as the baseline is a conditional quantity in a population formula.
-#
-# The two links behave very differently, and the difference was measured rather than
-# assumed (`scripts/_probe_rr.jl`):
-#
-#   * LOG link, rate = exp(eta + u), u ~ N(0, s2).
-#       E[exp(eta0 + u + beta)] / E[exp(eta0 + u)]
-#         = exp(beta) * exp(s2/2) / exp(s2/2) = exp(beta)
-#     The `exp(s2/2)` factor is COMMON to both arms and CANCELS EXACTLY in the ratio.
-#     So for log-linear families the marginal RR is already exp(beta) and no correction is
-#     applied. (An earlier note in this file claimed `exp(beta + s2/2)`; that was wrong --
-#     it is the exposed marginal *rate*, not a risk ratio.)
-#
-#     The BASELINE, however, is NOT a ratio, so the factor does not cancel there:
-#         I_pop = E[exp(eta0 + u)] = exp(eta0 + s2/2)
-#     The invariant statement is a RATIO, not a percentage: at s = 0.9 the population mean
-#     rate is exp(0.405) = 1.4993x the reference-individual rate. Expressed in the two
-#     possible directions that is "the population mean is 50% higher", or equivalently "the
-#     reference value is 33% lower" -- 1/1.4993 - 1 = -0.333. Quoting only one of these
-#     (earlier notes in this file said "a 50% understatement") invites misapplication, so
-#     state the ratio. PAR is linear in I_0, so PAR carries the same factor.
-#
-#   * LOGIT link, p = logistic(eta + u). No closed form; E[logistic(eta0+u)] needs
-#     numerical integration, for which we use a fixed 32-node Gauss-Hermite rule.
-#
-# The rule is the physicists' Hermite rule (weight exp(-x^2)), generated by Golub-Welsch in
-# `scripts/_gen_gh.jl` and verified against exact moments to ~1e-14:
-#     sum(w)     = sqrt(pi)      err 4.4e-15
-#     sum(w x^2) = sqrt(pi)/2    err 1.4e-15
-#     sum(w x^4) = 3sqrt(pi)/4   err 4.2e-15
-#     sum(w x^6) = 15sqrt(pi)/8  err 1.8e-14
-# With Z ~ N(0,1) the substitution z = sqrt(2)*x gives E[g(Z)] = (1/sqrt(pi)) * sum(w_i g(sqrt2 x_i)).
+# For u ~ N(0, s^2):
+# - Log link: E[exp(eta0 + u)] = exp(eta0 + s^2 / 2); in the risk ratio
+#   E[exp(eta0 + u + beta)] / E[exp(eta0 + u)], the exp(s^2 / 2) factor cancels
+#   identically, leaving RR = exp(beta).
+# - Logit link: E[logistic(eta0 + u)] has no closed form and is evaluated by
+#   32-node physicists' Gauss-Hermite quadrature (weight exp(-x^2)). With
+#   Z ~ N(0, 1) and z = sqrt(2) * x, E[g(Z)] = (1 / sqrt(pi)) * sum(w_i * g(sqrt(2) * x_i)).
 
 const _GH_NODES = Float64[
     -7.125813909830725, -6.409498149269657, -5.812225949515918, -5.275550986515878,
@@ -260,18 +217,12 @@ end
 """
     _random_effect_variance(chain)::Union{Vector{Float64}, Nothing}
 
-Per-draw variance of the linear predictor's random (latent) component, i.e. the sum of
-\$\\sigma_k^2\$ over every random-effect component in the fitted model.
+Per-draw variance of the latent linear-predictor components, computed as ``\\sum_k \\sigma_k^2``
+over component scale parameters matching `sigma_<component_key>` (excluding observation noise
+`y_sigma`).
 
-Only component scale parameters are summed. The canonical stem is \`sigma\` and the chain
-column is \`sigma_<component_key>\` (see \`HYPERPARAMETER_STEMS\`), verified against a real
-fitted \`bym2 + ar1\` model in \`scripts/_probe_sigma_names.jl\`. \`y_sigma\` is deliberately
-excluded: it is the OBSERVATION noise SD, not part of the linear predictor, and folding it
-in would double-count residual variation that the population risk does not contain.
-
-Returns \`nothing\` when no component scale can be found, which callers must treat as "the
-marginalization is unavailable", NOT as "the variance is zero" -- the two differ, and only
-the second one would justify skipping the correction.
+Returns `nothing` when no component scale parameters are present in `chain`, distinguishing
+unavailable marginalization from zero latent variance.
 """
 function _random_effect_variance(chain)::Union{Vector{Float64}, Nothing}
     names = try
@@ -466,15 +417,10 @@ end
 """
     _marginal_logit_rr(log_coef::Real, eta0::Real, random_effect_var::Real)::Float64
 
-Marginal risk ratio for a logit link with a Gaussian random effect \$u \\sim N(0, \\sigma^2)\$:
-\$\\frac{\\mathbb{E}[\\mathrm{logistic}(\\eta_0 + u + \\beta)]}{\\mathbb{E}[\\mathrm{logistic}(\\eta_0 + u)]}\$,
-computed by Gauss-Hermite quadrature.
-
-The conditional value \`logistic(eta0 + beta)/logistic(eta0)\` is the \$\\sigma \\to 0\` limit.
-Because logistic is concave for positive values and convex for negative ones, the sign of the
-gap depends on \`eta0\`; it is NOT a uniform inflation, so the correction cannot be summarised
-as a constant factor. Measured at \`eta0 = -0.7\`, \`beta = 0.4\`, \`sigma = 0.9\`: conditional
-1.5718 vs marginal ~1.555, so the conditional value overstates by ~1%.
+Marginal risk ratio for a logit link with a Gaussian random effect ``u \\sim \\mathcal{N}(0, \\sigma^2)``:
+``\\mathbb{E}[\\mathrm{logistic}(\\eta_0 + u + \\beta)] / \\mathbb{E}[\\mathrm{logistic}(\\eta_0 + u)]``,
+evaluated by 32-node Gauss-Hermite quadrature. Reduces to the conditional ratio
+`logistic(eta0 + beta) / logistic(eta0)` as ``\\sigma \\to 0``.
 """
 function _marginal_logit_rr(log_coef::Real, eta0::Real, random_effect_var::Real)::Float64
     v = Float64(random_effect_var)
@@ -495,11 +441,11 @@ Infers baseline risk (\$p_0\$) for binomial models, prioritizing full posterior 
 over scalar summaries to retain parameter uncertainty.
 
 # Priority Hierarchy
-1. Explicit user-provided scalar `baseline_risk`
-2. Explicit user-provided `baseline_eta` converted via logistic link
-3. Intercept posterior vector extracted from `chain` (retains full posterior uncertainty)
-4. Observed outcome prevalence computed from `data` when `reference_population == "sample"`
-5. `nothing` for log-linear families where baseline risk does not affect relative risk
+- Explicit scalar `baseline_risk`
+- Explicit `baseline_eta` converted via the logistic link
+- Intercept posterior vector extracted from `chain` (retains full posterior uncertainty)
+- Observed outcome prevalence computed from `data` when `reference_population == "sample"`
+- `nothing` for log-linear families where baseline risk does not affect relative risk
 """
 function _infer_baseline_risk(
     chain,
@@ -550,19 +496,8 @@ function _infer_baseline_risk(
             end
 
             p0_samples = _compute_baseline_risk_from_intercept(intercept_samples, family)
-            # `link(intercept)` is the risk/rate of a REFERENCE INDIVIDUAL: all covariates
-            # at zero and the random effect at 0. PAF and PAR are POPULATION quantities, so
-            # using it as `I_0` biases them low.
-            #
-            # For a log link the bias is exactly a factor of `exp(sigma^2/2)`: the
-            # population-mean rate is `exp(eta_0 + sigma^2/2)`, so `exp(eta_0)` is too small
-            # by that factor (1.4993x at sigma=0.9, i.e. the population mean is 50% higher,
-            # or equivalently the reference value is 33% lower). PAR scales linearly in
-            # `I_0` and so carries the same factor.
-            #
-            # Pass `population_average=true` to apply the correction automatically, or
-            # supply an explicit `baseline_risk`/`baseline_eta`. The default stays
-            # conditional so that existing reported numbers do not change silently.
+            # Evaluating the inverse link at the bare intercept yields a reference-individual
+            # baseline (covariates and random effects at zero) rather than the population mean.
             @warn "Baseline risk inferred from the bare intercept is a REFERENCE-INDIVIDUAL " *
                   "quantity (all covariates 0, random effect 0), not the population mean. " *
                   "PAF and PAR are population quantities, so they are conditional on this " *
@@ -602,8 +537,8 @@ end
         ::NamedTuple
 
 Infers population exposure prevalence (\$p_{\\text{pop}}\$) and case exposure prevalence
-(\$p_{\\text{cases}}\$) with rigorous validation. Explicitly validates continuous variables
-rather than silently clamping them.
+(\$p_{\\text{cases}}\$). Continuous variables require an explicit `threshold` rather than
+implicit dichotomization.
 
 # Returns
 A NamedTuple `(p_pop=Float64, p_cases=Union{Float64, Nothing})`.
@@ -615,7 +550,7 @@ function _infer_exposure_prevalence(
     threshold::Union{Real, Nothing}=nothing,
     outcome_var::Union{String, Nothing}=nothing
 )::NamedTuple
-    # 1. Explicit user prevalence takes precedence
+    # Explicit user prevalence takes precedence
     if !isnothing(exposure_prevalence)
         p_val = Float64(exposure_prevalence)
         if p_val < 0.0 || p_val > 1.0
@@ -624,7 +559,7 @@ function _infer_exposure_prevalence(
         return (p_pop = p_val, p_cases = nothing)
     end
     
-    # 2. Compute from data if column available
+    # Compute from data if column is available
     if !isnothing(exposure_var) && !isnothing(data)
         var_sym = Symbol(exposure_var)
         if !hasproperty(data, var_sym)
@@ -663,12 +598,7 @@ function _infer_exposure_prevalence(
         return (p_pop = p_pop, p_cases = p_cases)
     end
     
-    # 3. Default fallback
-    #
-    # This is the weakest number in the whole calculation: `p_pop` enters Levin's formula
-    # directly, so a guessed 0.5 does not shift PAF slightly, it *determines* it. An
-    # `@info` is too quiet for something with that much leverage, so this warns and names
-    # the two ways to supply a real value.
+    # Default fallback: p_pop = 0.5 enters Levin's formula directly and requires a warning.
     @warn "No exposure variable or `exposure_prevalence` was supplied, so exposure " *
           "prevalence defaults to p_pop = 0.5. That value enters Levin's formula directly " *
           "and therefore largely DETERMINES the reported PAF. Pass `exposure_var` with " *
@@ -711,32 +641,21 @@ and Attributable Cases from MCMC posterior draws.
   `exposure_prevalence`.
 - `method::Symbol`: `:levin` (default), `:miettinen`, or `:auto`.
 - `alpha::Float64`: Credible interval error probability (default: 0.05 for 95% CI).
-- `population_average::Bool`: When `true`, marginalize the population quantities over the
-  fitted random effect instead of evaluating them at a reference individual. The baseline
-  becomes \$\\mathbb{E}[\\mathrm{link}(\\eta_0 + u)]\$ (exact \$\\exp(\\eta_0 + \\sigma^2/2)\$ for a
-  log link, Gauss-Hermite for a logit link) and a logit-link risk ratio becomes the marginal
-  \$\\mathbb{E}[\\mathrm{logistic}(\\eta_0+u+\\beta)]/\\mathbb{E}[\\mathrm{logistic}(\\eta_0+u)]\$.
-  Requires the chain to expose \`sigma_<key>\` component scales; falls back to the conditional
-  value with a warning if none are found. **Default `false`** so that previously reported
-  numbers do not change without an explicit request. For a log link the risk ratio is
-  unchanged either way, because the \$\\exp(\\sigma^2/2)\$ factor cancels in the ratio -- only
-  the baseline, and therefore PAR, moves.
+- `population_average::Bool`: When `true`, marginalizes baseline risk and logit-link risk
+  ratios over the fitted random-effect variance (exact ``\\exp(\\eta_0 + \\sigma^2 / 2)`` for
+  a log link; Gauss-Hermite quadrature for a logit link). Requires `sigma_<key>` component
+  scales in `chain`; falls back to conditional values with a warning if absent. Defaults to
+  `false`. For a log link, the risk ratio is invariant under marginalization because the
+  ``\\exp(\\sigma^2 / 2)`` factor cancels.
 
-    # Returns
-    A `NamedTuple` containing posterior summaries for PAF, PAR, Relative Risk, Prevented Fraction,
-    and Attributable Number of Cases.
-
-    `paf_*` and `par_*` are **different quantities** and must not be read interchangeably:
-    - `paf_*`: Population Attributable **Fraction**, dimensionless, in \$[0, 1]\$.
-    - `par_*`: Population Attributable **Risk**, the absolute rate difference
-      \$\\text{PAR} = I_{\\text{pop}} - I_0\$, on the same scale as the outcome. It is
-      \$\\text{PAF} \\times I_{\\text{pop}}\$, computed as \$\\text{PAF} \\times I_0 / (1 -
-      \\text{PAF})\$. Previously these were aliases of the fraction, which contradicted the
-      definition above.
-
-    ⚠️ Because `par_*` changed meaning, any downstream code comparing `par_mean` against
-    `paf_mean` for equality, or treating `par_mean` as a percentage, must be updated.
-    """
+# Returns
+A `NamedTuple` containing posterior summaries for PAF, PAR, Relative Risk, Prevented Fraction,
+and Attributable Number of Cases:
+- `paf_*`: Population Attributable Fraction, dimensionless, in ``[0, 1]``.
+- `par_*`: Population Attributable Risk, the absolute rate difference
+  ``\\text{PAR} = I_{\\text{pop}} - I_0 = \\text{PAF} \\times I_0 / (1 - \\text{PAF})``,
+  on the outcome scale; `nothing` when baseline risk ``I_0`` is unavailable.
+"""
 function par_from_posterior(
     chain,
     covariate::String;
@@ -860,26 +779,9 @@ function par_from_posterior(
         inferred_baseline_risk
     end
 
-    # Population Attributable Risk as the ABSOLUTE RATE DIFFERENCE, not the fraction.
-    #
-    # Documented at the top of this file as `PAR = I_pop - I_0 = PAF x I_pop`. It used to be
-    # a bare alias of `paf_mean`, i.e. a dimensionless fraction, which is a different
-    # quantity: for a baseline risk of 5% and a PAF of 0.30 the documented PAR is
-    # 0.05 * 0.30/0.70 = 0.0214, not 0.30.
-    #
-    # Inverting the PAF identity gives a formulation-independent form. Since
-    # `PAF = 1 - I_0/I_pop`, we have `I_pop = I_0/(1 - PAF)` and therefore
-    # `PAR = I_0 * PAF / (1 - PAF)`. This holds for the Levin and Miettinen branches alike,
-    # so it cannot silently disagree with whichever PAF was computed.
-    #
-    # `PAF -> 1` means the exposure accounts for the entire outcome, so the rate difference
-    # genuinely diverges; the denominator is floored rather than allowed to hit zero, which
-    # keeps a boundary draw from producing NaN and poisoning every summary statistic.
-    #
-    # PAR is undefined without a baseline risk `I_0` -- a Poisson/rate model infers none by
-    # default, and `* nothing` would be a `MethodError` on a path that previously worked.
-    # The `par_*` fields are `nothing` in that case rather than silently returning the
-    # fraction they used to alias.
+    # Population Attributable Risk as the absolute rate difference:
+    # PAF = 1 - I_0 / I_pop => I_pop = I_0 / (1 - PAF) => PAR = I_0 * PAF / (1 - PAF).
+    # Undefined (returned as `nothing`) when baseline risk I_0 is unavailable.
     par_summary = if isnothing(baseline_risk_return)
         (mean=nothing, median=nothing, std=nothing, lower=nothing, upper=nothing)
     else
@@ -1079,22 +981,19 @@ outcome for observation \$i\$) gives the classic model-based
 or case-count weights \$w_i = N_i\$ gives a population-attributable fraction. Unit
 weights are the default and are *not* that quantity — see the limitations below.
 
-# Scope and limitations (read before interpreting results)
-This routine is **marginal**: it propagates uncertainty in the exposure coefficient
-\$\\beta_x\$ only. It does **not** re-evaluate the model's linear predictor, so it does
-**not** adjust for other fixed covariates, spatial random effects, temporal effects,
-or measurement-error (EIV) latent variables. In particular:
+# Scope and Limitations
+This routine propagates uncertainty in the exposure coefficient \$\\beta_x\$ only. It does
+not re-evaluate the linear predictor and therefore does not adjust for other fixed covariates,
+spatial random effects, temporal effects, or errors-in-variables (EIV) latent states:
 
-- With the default `weights = nothing` (unit weights) the result is
-  `1 - mean_i(RR_i)`, an *unweighted* average of individual risk ratios. This equals
-  the ratio-of-sums PAF only when every observation has the same baseline risk
-  \$\\mu_i\$; with heterogeneous baseline risk it understates the PAF.
-- Pass `weights = mu_i` (the fitted expected outcome per observation, e.g. from
-  `TethysBayes.reconstruct(...).predictions.denoised.mean`) to recover the documented
-  ratio-of-sums form. Pass population/count weights instead to obtain a
-  population-attributable fraction.
-- For a fully confounder-adjusted (g-computation) PAF, re-predict each draw from the
-  fitted model with the exposure column replaced by `counterfactual_value`.
+- With the default `weights = nothing` (unit weights), the result is `1 - mean_i(RR_i)`, an
+  unweighted average of individual risk ratios. This equals the ratio-of-sums PAF only when
+  all observations share the same baseline risk \$\\mu_i\$.
+- Supplying `weights = mu_i` (fitted expected outcomes per observation, e.g., from
+  `TethysBayes.reconstruct(...).predictions.denoised.mean`) recovers the ratio-of-sums form;
+  supplying population or count weights yields a population-attributable fraction.
+- A confounder-adjusted (g-computation) PAF requires re-predicting each draw from the fitted
+  model with the exposure column set to `counterfactual_value`.
 
 # Arguments
 - `model`: The fitted `DynamicPPL.Model`.
@@ -1103,18 +1002,17 @@ or measurement-error (EIV) latent variables. In particular:
 - `counterfactual_value`: Baseline reference level (default: 0.0).
 - `data`: Input DataFrame. If `nothing`, retrieved from model arguments.
 - `weights`: Optional per-observation weights \$\\mu_i\$ (or population at risk) used in
-  the ratio of sums. Defaults to unit weights; see the limitations above.
+  the ratio of sums. Defaults to unit weights.
 - `alpha`: Significance level for credible interval (default: 0.05).
 
 # Returns
 A `NamedTuple` containing:
 - `paf_mean`, `paf_median`, `paf_lower`, `paf_upper`: Attributable fraction summaries.
+- `par_mean`: Always `nothing`, since absolute baseline risks are not recoverable from the
+  per-observation ratios alone.
 - `excess_cases_mean`, `excess_cases_ci_lower`, `excess_cases_ci_upper`: Expected case
-  reduction, \$\\text{PAF} \\times \\text{total observed}\$. **All three are \`nothing\` when the
-  outcome column is absent from \`data\`**, because the total observed count is then unknown
-  and the product cannot be formed. (This previously fell back to a total of \`1.0\`, which
-  returned \`excess_cases\` numerically equal to \`paf_mean\` -- a dimensionless fraction
-  reported under a name that says "cases".)
+  reduction, \$\\text{PAF} \\times \\text{total observed}\$; `nothing` when the outcome column
+  is absent from `data`.
 - `raw_paf_samples`: Full posterior draws of the counterfactual PAF.
 """
 function par_counterfactual(
@@ -1184,11 +1082,7 @@ function par_counterfactual(
     has_outcome = hasproperty(df, outcome_sym)
     y_total = has_outcome ? sum(skipmissing(df[!, outcome_sym])) : nothing
     if isnothing(y_total)
-        # Previously this fell back to `1.0`, which made `excess_cases` silently a
-        # FRACTION -- the same dimensionless 0-1 quantity as `paf_mean` -- while naming it
-        # "cases". A count of excess cases is `PAF * total_observed`, and with no observed
-        # total the number is undefined, not 1. The same reasoning already makes
-        # `par_mean` `nothing` above, so this is the consistent answer.
+        # Excess cases require a known observed total; report `nothing` when absent.
         @warn "Excess cases are not reported: the outcome column '$(outcome_sym)' was not " *
               "found in `data`, so the total observed count is unknown and " *
               "`excess_cases = PAF * total_observed` cannot be formed. Supply the outcome " *
@@ -1217,17 +1111,9 @@ function par_counterfactual(
         paf_std = std(paf_draws),
         paf_lower = quantile(paf_draws, low_p),
         paf_upper = quantile(paf_draws, high_p),
-        # `par_mean` is NOT an alias of `paf_mean` here. `par_from_posterior` documents
-        # PAR as the absolute rate difference `I_pop - I_0`, and returning a dimensionless
-        # fraction under that name was the L3 defect. This function works purely with the
-        # per-observation ratio `mu_cf,i / mu_obs,i`, so the absolute risks -- and therefore
-        # the rate difference -- are not recoverable from it. `nothing` is the honest
-        # `nothing` is the honest answer; `paf_mean` still carries the estimable
-        # quantity, and `excess_cases_*` is `nothing` when the observed total is unknown.
+        # Absolute rate difference (PAR) is not identifiable from counterfactual ratios alone.
         par_mean = nothing,
-        # `nothing` rather than a number when the observed total is unknown. `NaN` in the
-        # draws is turned into `nothing` here so callers get the same "unavailable"
-        # convention as `par_mean`, not a quantity that merely looks non-finite.
+        # Excess cases are `nothing` when total observed counts are absent.
         excess_cases_mean = isnothing(y_total) ? nothing : mean(excess_cases_draws),
         excess_cases_ci_lower = isnothing(y_total) ? nothing : quantile(excess_cases_draws, low_p),
         excess_cases_ci_upper = isnothing(y_total) ? nothing : quantile(excess_cases_draws, high_p),

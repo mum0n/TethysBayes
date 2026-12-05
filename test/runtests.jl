@@ -1,5 +1,5 @@
 # ==============================================================================
-# TethysBayes Comprehensive Test Suite Orchestrator
+# TethysBayes Test Suite Orchestrator
 # ==============================================================================
 
 import Pkg
@@ -7,7 +7,7 @@ import Pkg
 # Only activate the package project when this file is executed directly
 # (`julia --project=. test/runtests.jl ...`). Under `Pkg.test()` the active
 # environment is already the dedicated `test/Project.toml`, and re-activating the
-# parent project there would drop the test-only dependencies (notably the optional
+# parent project there would drop the test-only dependencies (including the optional
 # plotting stack) and make them unresolvable.
 const RUNNING_UNDER_PKG_TEST =
     basename(dirname(Base.active_project())) == "test"
@@ -70,17 +70,13 @@ const AVAILABLE_SEGMENTS = Dict{Symbol, @NamedTuple{file::String, desc::String}}
         file = "test_models.jl",
         desc = "Model Instantiation, Smoke Tests & Complex Inference"
     ),
-    :reconstruction => (
-        file = "test_reconstruction.jl",
-        desc = "Reconstruction, Multivariate & Likelihood-Plumbing Regressions"
-    ),
     :multinomial => (
         file = "test_multinomial.jl",
         desc = "Multinomial, Categorical & Dirichlet Formulations"
     ),
     :persistence => (
         file = "test_data_persistence_plots.jl",
-        desc = "DuckDB Analytics, JLD2 Bundles, GeoJSON & Plot Validation"
+        desc = "Lakehouse Tables, JLD2 Bundles, GeoJSON & Plot Validation"
     ),
     :nested => (
         file = "test_nested.jl",
@@ -92,8 +88,8 @@ const AVAILABLE_SEGMENTS = Dict{Symbol, @NamedTuple{file::String, desc::String}}
     parse_requested_segments(args::Vector{String}) -> Vector{Symbol}
 
 Resolves CLI segment arguments to segment keys. Each segment is addressed by its own
-name only; there is no alias table, so `julia test/runtests.jl bpi` is an error naming
-the available segments rather than a silent guess at what the author meant.
+name only; there is no alias table, so `julia test/runtests.jl bpi` warns with
+the available segments rather than guessing an intended target.
 """
 function parse_requested_segments(args::Vector{String})::Vector{Symbol}
     if isempty(args)

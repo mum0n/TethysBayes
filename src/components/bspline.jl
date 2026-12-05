@@ -1,52 +1,42 @@
 """
     BSpline <: ComponentModel
 
-A component model for a B-spline smoother, often referred to as a P-spline
-(Penalized B-spline). This component creates a basis of B-spline functions of a
-specified degree, centered at knots distributed across the covariate space. The
-effect is a linear combination of these basis functions, with coefficients
-regularized by a random walk prior to ensure smoothness.
-
-# Version
-v1.0.0
+Penalized B-spline (P-spline) smoothing component. Constructs a B-spline basis of
+degree \$p\$ over knots spanning the covariate domain, with basis coefficients
+regularized by a second-order random walk (RW2) Gaussian Markov Random Field prior.
 
 # Mathematical Summary
-The component models a smooth function \$f(x)\$ as a linear combination of B-spline
+The smooth function \$f(x)\$ is represented as a linear combination of B-spline
 basis functions:
 \$f(x) = \\sum_{j=1}^{N_{bins}} \\beta_j B_{j,p}(x)\$
-where \$B_{j,p}(x)\$ is the j-th B-spline basis function of degree \$p\$, and \$\\beta_j\$
-are the coefficients.
+where \$B_{j,p}(x)\$ is the \$j\$-th B-spline basis function of degree \$p\$ and
+\$\\beta_j\$ are the spline coefficients.
 
-To prevent overfitting and ensure smoothness, a penalty is applied to the
-coefficients. This is equivalent to placing a Gaussian Markov Random Field (GMRF)
-prior on the coefficients. A common choice is a second-order random walk (RW2)
-penalty on the differences between adjacent coefficients:
-\$\\Delta^2 \\beta_j = \\beta_j - 2\\beta_{j-1} + \\beta_{j-2}\$
-This penalizes deviations from a linear trend, encouraging a smooth function.
+Smoothness is enforced by placing an RW2 penalty on second-order finite differences
+of adjacent coefficients:
+\$\\Delta^2 \\beta_j = \\beta_j - 2\\beta_{j-1} + \\beta_{j-2}\$.
 
 # Computational Methods
-- `:spectral` (Default, AD-friendly): Regularizes coefficients using a spectral
-  decomposition of the RW2 penalty matrix. Recommended for gradient-based samplers.
-- `:cholesky` (AD-friendly): Uses a dense Cholesky factorization of the penalty
-  matrix. Can be less efficient for a large number of basis functions.
-- `:cholesky_sparse` (Didactic, Not AD-friendly): Uses a sparse Cholesky
-  factorization. Not compatible with AD but retained as a didactic alternative.
+- `:spectral` (default): Spectral decomposition of the RW2 precision matrix.
+- `:cholesky`: Dense Cholesky factorization of the regularized penalty matrix.
+- `:cholesky_sparse`: Sparse Cholesky factorization of the regularized penalty matrix.
+- `:marginalized`: Exact analytical marginalization of the spline coefficients.
 
 # Inputs
 - **Required**:
   - One or more coordinate variables (e.g., `x`) passed to `random()`.
 - **Optional (in `random()` call)**:
-  - `nbins`: `Int`, the number of basis functions. Default: `10`.
-  - `degree`: `Int`, the polynomial degree of the B-spline. Default: `3`.
+  - `nbins`: `Int`, number of basis functions. Default: `10`.
+  - `degree`: `Int`, polynomial degree of the B-spline. Default: `3`.
   - `sigma`: `UnivariateDistribution`, prior for the standard deviation of the
     coefficients. Default: `Exponential(1.0)`.
-  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`, `:cholesky_sparse`).
-    Default: `:spectral`.
+  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`,
+    `:cholesky_sparse`, `:marginalized`). Default: `:spectral`.
 
 # Outputs (Parameter Names)
-- `sigma_<key>`: The standard deviation of the B-spline coefficients.
-- `innovations_<key>`: The raw standard normal innovations for the coefficients.
-- `latent_<key>`: The final smooth effect vector.
+- `sigma_<key>`: Standard deviation of the B-spline coefficients.
+- `innovations_<key>`: Standard normal innovations for the coefficients.
+- `latent_<key>`: Reconstructed smooth effect vector.
 
 # Key References
 - Eilers, P. H., & Marx, B. D. (1996). *Flexible smoothing with B-splines and

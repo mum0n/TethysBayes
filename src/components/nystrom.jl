@@ -18,12 +18,11 @@ is the covariance of the inducing points.
 The latent GP values \$f\$ are then modeled as a draw from a GP with this low-rank
 covariance:
 \$f \\sim \\mathcal{N}(0, \\tilde{K}_{XX})\$
-For efficient sampling, this is implemented using a non-centered parameterization.
-We first sample the latent values at the inducing points, \$u \\sim \\mathcal{N}(0, K_{ZZ})\$,
-and then project them to the data points:
+In the non-centered parameterization, the latent values at the inducing points \$u \\sim \\mathcal{N}(0, K_{ZZ})\$
+are projected to the data points via:
 \$f = K_{XZ} K_{ZZ}^{-1} u\$
-With a non-centered approach, we sample \$v \\sim \\mathcal{N}(0, I)\$ and set \$u = L_{ZZ}v\$,
-where \$K_{ZZ} = L_{ZZ}L_{ZZ}^T\$. The final effect is computed as:
+Sampling \$v \\sim \\mathcal{N}(0, I)\$ and setting \$u = L_{ZZ}v\$,
+where \$K_{ZZ} = L_{ZZ}L_{ZZ}^T\$, yields:
 \$f = K_{XZ} (K_{ZZ}^{-1} (L_{ZZ} v)) = K_{XZ} (L_{ZZ}^T \\backslash v)\$
 
 # Computational Methods
@@ -231,10 +230,7 @@ function get_effects(
         # Find parameter names in the MCMC chain
         length_scale_name = _find_parameter(p_names, string(p_names_k.length_scale), k, is_multivariate_model)
 
-        # Only `sigma` is pinnable here: `length_scale` is
-        # `Union{Distribution, Vector{<:Distribution}}`, so a fixed value is not
-        # representable for it. A pinned `sigma` is not a chain parameter, so resolve it with
-        # the constant fallback rather than reading it by name.
+        # Resolve sigma samples from the chain or a fixed constant.
         sigma_samples = _resolve_hyper_samples(
             chain, p_names, p_names_k.sigma, m.sigma, k,
             is_multivariate_model, n_samples;

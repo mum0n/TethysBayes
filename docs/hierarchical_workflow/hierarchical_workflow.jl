@@ -2,7 +2,7 @@
 # TethysBayes UNIFIED HIERARCHICAL SPATIOTEMPORAL & TELEMETRY WORKFLOW
 # ==============================================================================
 # Complete Multi-Tier Ecological Pipeline Supporting Standard (Baseline)
-# and Advanced Methodological Innovations (5.1 - 5.4) via Configurable Flags:
+# and Extended Formulations via Configurable Flags:
 #
 # - Tier 1: Continuous RFF GP with Surface Derivatives (:mesh vs :continuous)
 # - Tier 2: Substrate EIV (:diagonal vs :full empirical spatial covariance)
@@ -11,7 +11,7 @@
 # - Tier 5: Target Species Biomass Assessment on Master Network
 # - Tier 6: Individual Size-Sex-Maturity Composition & Poststratification
 # - Step 7: Telemetry Dispersal (:gradient_taxis vs :coupled_hydrodynamic)
-# - Step 8: Master Refugia Relational SQL & GeoJSON GIS Maps
+# - Step 8: Master Refugia Summary & GeoJSON GIS Maps
 #
 # Single-Call Segment Execution, Provenance Fingerprinting & Smart Restarts.
 # ==============================================================================
@@ -25,11 +25,11 @@ using Turing
 using Random
 using Dates
 using Printf
-using DuckDB
+
 using Plots
 
 # ==============================================================================
-# SECTION 1: CONFIGURATION & PIPELINE SPECIFICATION
+# CONFIGURATION & PIPELINE SPECIFICATION
 # ==============================================================================
 
 """
@@ -93,34 +93,34 @@ function get_pipeline_spec(datasets::NamedTuple; opts::PipelineOptions=PipelineO
         (id="step7_movement", name=s7_name, freq="Post-Assessment", 
          traits=Dict{Symbol,Any}(:rows=>100, :hash=>"telemetry_$(opts.movement_mode)"), 
          deps=["tier4_community", "tier5_snow_crab"]),
-        (id="step8_harmonization", name="Step 8: Master Refugia SQL & GeoJSON", freq="Final Integration", 
+        (id="step8_harmonization", name="Step 8: Master Refugia & GeoJSON", freq="Final Integration",
          traits=Dict{Symbol,Any}(:rows=>80, :hash=>"master_harmonization"), deps=["tier5_snow_crab"])
     ]
 end
 
 # ==============================================================================
-# SECTION 2: MODULAR SEGMENT RUNNERS
+# MODULAR SEGMENT RUNNERS
 # ==============================================================================
 
 """
-    run_tier1_depth(df_bathy, au_sub, au_temp, au_comm, au_master, db_dir, db_path; opts=PipelineOptions(), force=false) -> NamedTuple
+    run_tier1_depth(df_bathy, au_sub, au_temp, au_comm, au_master, bundle_dir, lakehouse_path; opts=PipelineOptions(), force=false) -> NamedTuple
 
 Step 2: Fits Tier 1 Continuous Bathymetry surface and evaluates analytical surface derivatives.
 """
 function run_tier1_depth(
     df_bathy::DataFrame, au_sub, au_temp, au_comm, au_master,
-    db_dir::AbstractString, db_path::AbstractString;
+    bundle_dir::AbstractString, lakehouse_path::AbstractString;
     opts::PipelineOptions=PipelineOptions(),
     force=false
 )
     tier_id = "tier1_depth"
     traits = compute_data_traits(df_bathy)
-    bundle_path = joinpath(db_dir, "tier1_depth")
+    bundle_path = joinpath(bundle_dir, "tier1_depth")
     
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, String[])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, String[])
         @info "  ✓ [CACHE] Tier 1 Bathymetry is up-to-date. Loading persisted model bundle..."
         bundle = load_TethysBayes_model(bundle_path * ".jld2")
-        tier1_tbl = read_tier_table(db_path, "tier1_depth_predictions")
+        tier1_tbl = read_tier_table(lakehouse_path, "tier1_depth_predictions")
         return (model=bundle.model, chain=bundle.chain, table=tier1_tbl, status=:CACHED)
     end
 
@@ -147,11 +147,11 @@ function run_tier1_depth(
         curv_mean = pred_depth_master.summary.profile_curv_mean,
         bpi_10_mean = pred_depth_master.summary.bpi_r10_0_mean
     )
-    write_tier_table!(db_path, tier1_table, "tier1_depth_predictions")
+    write_tier_table!(lakehouse_path, tier1_table, "tier1_depth_predictions")
     save_TethysBayes_bundle(bundle_path, m_depth, chn_depth, res_depth)
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
         tier_name = "Tier 1: Bathymetry",
         status = "COMPLETED",
@@ -166,24 +166,24 @@ function run_tier1_depth(
 end
 
 """
-    run_tier2_substrate(df_sub, au_sub, au_comm, au_master, m_depth, chn_depth, db_dir, db_path; opts=PipelineOptions(), force=false) -> NamedTuple
+    run_tier2_substrate(df_sub, au_sub, au_comm, au_master, m_depth, chn_depth, bundle_dir, lakehouse_path; opts=PipelineOptions(), force=false) -> NamedTuple
 
 Step 3: Fits Tier 2 Sediment Substrate model with EIV and transfers spatial fields.
 """
 function run_tier2_substrate(
-    df_sub::DataFrame, au_sub, au_comm, au_master, 
-    m_depth, chn_depth, db_dir::AbstractString, db_path::AbstractString; 
+    df_sub::DataFrame, au_sub, au_comm, au_master,
+    m_depth, chn_depth, bundle_dir::AbstractString, lakehouse_path::AbstractString;
     opts::PipelineOptions=PipelineOptions(),
     force=false
 )
     tier_id = "tier2_substrate"
     traits = compute_data_traits(df_sub)
-    bundle_path = joinpath(db_dir, "tier2_substrate")
+    bundle_path = joinpath(bundle_dir, "tier2_substrate")
     
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, ["tier1_depth"])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, ["tier1_depth"])
         @info "  ✓ [CACHE] Tier 2 Substrate is up-to-date. Loading persisted model bundle..."
         bundle = load_TethysBayes_model(bundle_path * ".jld2")
-        tier2_tbl = read_tier_table(db_path, "tier2_substrate_predictions")
+        tier2_tbl = read_tier_table(lakehouse_path, "tier2_substrate_predictions")
         
         pred_sub_u2 = TethysBayes.predict(bundle.model, bundle.chain, DataFrame(
             s_idx = 1:au_sub.n_units,
@@ -237,11 +237,11 @@ function run_tier2_substrate(
         pred_lower = resharded_sub_master.lower,
         pred_upper = resharded_sub_master.upper
     )
-    write_tier_table!(db_path, tier2_table, "tier2_substrate_predictions")
+    write_tier_table!(lakehouse_path, tier2_table, "tier2_substrate_predictions")
     save_TethysBayes_bundle(bundle_path, m_sub, chn_sub, res_sub; au=au_sub)
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
         tier_name = "Tier 2: Sediment Substrate",
         status = "COMPLETED",
@@ -256,24 +256,24 @@ function run_tier2_substrate(
 end
 
 """
-    run_tier3_temperature(df_temp, au_temp, au_comm, au_master, m_depth, chn_depth, db_dir, db_path; opts=PipelineOptions(), force=false) -> NamedTuple
+    run_tier3_temperature(df_temp, au_temp, au_comm, au_master, m_depth, chn_depth, bundle_dir, lakehouse_path; opts=PipelineOptions(), force=false) -> NamedTuple
 
 Step 4: Fits Tier 3 Oceanographic Temperature (BYM2 ⊗ AR1) with optional tempered feedback (λ).
 """
 function run_tier3_temperature(
     df_temp::DataFrame, au_temp, au_comm, au_master,
-    m_depth, chn_depth, db_dir::AbstractString, db_path::AbstractString;
+    m_depth, chn_depth, bundle_dir::AbstractString, lakehouse_path::AbstractString;
     opts::PipelineOptions=PipelineOptions(),
     force=false
 )
     tier_id = "tier3_temp"
     traits = compute_data_traits(df_temp; temporal_col=:year)
-    bundle_path = joinpath(db_dir, "tier3_temp")
+    bundle_path = joinpath(bundle_dir, "tier3_temp")
 
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, ["tier1_depth"])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, ["tier1_depth"])
         @info "  ✓ [CACHE] Tier 3 Oceanography is up-to-date. Loading persisted model bundle..."
         bundle = load_TethysBayes_model(bundle_path * ".jld2")
-        tier3_tbl = read_tier_table(db_path, "tier3_temp_predictions")
+        tier3_tbl = read_tier_table(lakehouse_path, "tier3_temp_predictions")
         
         pred_depth_u3 = TethysBayes_surface_derivatives(
             m_depth, chn_depth,
@@ -330,11 +330,11 @@ function run_tier3_temperature(
         pred_lower = resharded_temp_master.lower,
         pred_upper = resharded_temp_master.upper
     )
-    write_tier_table!(db_path, tier3_table, "tier3_temp_predictions")
+    write_tier_table!(lakehouse_path, tier3_table, "tier3_temp_predictions")
     save_TethysBayes_bundle(bundle_path, m_temp, chn_temp, res_temp; au=au_temp)
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
         tier_name = "Tier 3: Ocean Temperature",
         status = "COMPLETED",
@@ -349,7 +349,7 @@ function run_tier3_temperature(
 end
 
 """
-    run_tier4_community(df_species_comp, au_comm, au_master, m_depth, chn_depth, sub_means_comm, sub_sds_comm, temp_means_comm, temp_sds_comm, db_dir, db_path; opts=PipelineOptions(), force=false) -> NamedTuple
+    run_tier4_community(df_species_comp, au_comm, au_master, m_depth, chn_depth, sub_means_comm, sub_sds_comm, temp_means_comm, temp_sds_comm, bundle_dir, lakehouse_path; opts=PipelineOptions(), force=false) -> NamedTuple
 
 Step 5: Fits Tier 4 Community Ordination and Habitat Suitability Index (:binary_quantile vs :soft_sigmoid).
 """
@@ -358,17 +358,17 @@ function run_tier4_community(
     m_depth, chn_depth,
     sub_means_comm::Vector{Float64}, sub_sds_comm::Vector{Float64},
     temp_means_comm::Vector{Float64}, temp_sds_comm::Vector{Float64},
-    db_dir::AbstractString, db_path::AbstractString;
+    bundle_dir::AbstractString, lakehouse_path::AbstractString;
     opts::PipelineOptions=PipelineOptions(),
     force=false
 )
     tier_id = "tier4_community"
     traits = compute_data_traits(df_species_comp; temporal_col=:year)
-    bundle_path = joinpath(db_dir, "tier4_hsi")
+    bundle_path = joinpath(bundle_dir, "tier4_hsi")
 
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, ["tier1_depth", "tier2_substrate", "tier3_temp"])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, ["tier1_depth", "tier2_substrate", "tier3_temp"])
         @info "  ✓ [CACHE] Tier 4 Community & HSI is up-to-date. Loading persisted tables..."
-        comm_tbl = read_tier_table(db_path, "tier4_community_and_hsi_predictions")
+        comm_tbl = read_tier_table(lakehouse_path, "tier4_community_and_hsi_predictions")
         return (table=comm_tbl, status=:CACHED)
     end
 
@@ -513,13 +513,13 @@ function run_tier4_community(
         pc2_mean = resharded_pc2_master.mean,
         pc2_sd   = resharded_pc2_master.std
     )
-    write_tier_table!(db_path, community_pred_df, "tier4_community_and_hsi_predictions")
-    save_TethysBayes_bundle(joinpath(db_dir, "tier4_hsi"), m_hsi, chn_hsi, res_hsi; au=au_comm)
-    save_TethysBayes_bundle(joinpath(db_dir, "tier4_community_pc1"), m_pc1, chn_pc1, res_pc1; au=au_comm)
-    save_TethysBayes_bundle(joinpath(db_dir, "tier4_community_pc2"), m_pc2, chn_pc2, res_pc2; au=au_comm)
+    write_tier_table!(lakehouse_path, community_pred_df, "tier4_community_and_hsi_predictions")
+    save_TethysBayes_bundle(joinpath(bundle_dir, "tier4_hsi"), m_hsi, chn_hsi, res_hsi; au=au_comm)
+    save_TethysBayes_bundle(joinpath(bundle_dir, "tier4_community_pc1"), m_pc1, chn_pc1, res_pc1; au=au_comm)
+    save_TethysBayes_bundle(joinpath(bundle_dir, "tier4_community_pc2"), m_pc2, chn_pc2, res_pc2; au=au_comm)
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
         tier_name = "Tier 4: Community & HSI",
         status = "COMPLETED",
@@ -534,25 +534,25 @@ function run_tier4_community(
 end
 
 """
-    run_tier5_biomass(df_crab, au_master, tier1_table, tier2_table, tier3_table, tier4_table, db_dir, db_path; opts=PipelineOptions(), force=false) -> NamedTuple
+    run_tier5_biomass(df_crab, au_master, tier1_table, tier2_table, tier3_table, tier4_table, bundle_dir, lakehouse_path; opts=PipelineOptions(), force=false) -> NamedTuple
 
 Step 6: Fits Tier 5 Snow Crab Biomass model incorporating all upstream harmonized covariates on Master Network.
 """
 function run_tier5_biomass(
     df_crab::DataFrame, au_master,
     tier1_table::DataFrame, tier2_table::DataFrame, tier3_table::DataFrame, tier4_table::DataFrame,
-    db_dir::AbstractString, db_path::AbstractString;
+    bundle_dir::AbstractString, lakehouse_path::AbstractString;
     opts::PipelineOptions=PipelineOptions(),
     force=false
 )
     tier_id = "tier5_snow_crab"
     traits = compute_data_traits(df_crab; temporal_col=:year)
-    bundle_path = joinpath(db_dir, "tier5_snow_crab")
+    bundle_path = joinpath(bundle_dir, "tier5_snow_crab")
 
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, ["tier1_depth", "tier2_substrate", "tier3_temp", "tier4_community"])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, ["tier1_depth", "tier2_substrate", "tier3_temp", "tier4_community"])
         @info "  ✓ [CACHE] Tier 5 Snow Crab is up-to-date. Loading persisted model bundle..."
         bundle = load_TethysBayes_model(bundle_path * ".jld2")
-        crab_tbl = read_tier_table(db_path, "tier5_snowcrab_predictions")
+        crab_tbl = read_tier_table(lakehouse_path, "tier5_snowcrab_predictions")
         return (model=bundle.model, chain=bundle.chain, table=crab_tbl, status=:CACHED)
     end
 
@@ -609,11 +609,11 @@ function run_tier5_biomass(
         pred_mean = pred_crab.predictions_denoised.mean,
         pred_sd   = pred_crab.predictions_denoised.std
     )
-    write_tier_table!(db_path, crab_pred_df, "tier5_snowcrab_predictions")
+    write_tier_table!(lakehouse_path, crab_pred_df, "tier5_snowcrab_predictions")
     save_TethysBayes_bundle(bundle_path, m_crab, chn_crab, res_crab; au=au_master)
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
         tier_name = "Tier 5: Target Snow Crab",
         status = "COMPLETED",
@@ -628,21 +628,21 @@ function run_tier5_biomass(
 end
 
 """
-    run_step7_telemetry_movement(au_master, tier4_table, tier5_table, domain_km, db_dir, db_path; opts=PipelineOptions(), force=false) -> NamedTuple
+    run_step7_telemetry_movement(au_master, tier4_table, tier5_table, domain_km, bundle_dir, lakehouse_path; opts=PipelineOptions(), force=false) -> NamedTuple
 
 Step 7: Evaluates transition kernels and simulates individual movement trajectories.
 """
 function run_step7_telemetry_movement(
     au_master, tier4_table::DataFrame, tier5_table::DataFrame,
-    domain_km::Float64, db_dir::AbstractString, db_path::AbstractString;
+    domain_km::Float64, bundle_dir::AbstractString, lakehouse_path::AbstractString;
     opts::PipelineOptions=PipelineOptions(),
     force=false
 )
     tier_id = "step7_movement"
     traits = Dict{Symbol, Any}(:rows => au_master.n_units, :hash => "telemetry_$(opts.movement_mode)")
-    bundle_path = joinpath(db_dir, "step7_movement")
+    bundle_path = joinpath(bundle_dir, "step7_movement")
 
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, ["tier4_community", "tier5_snow_crab"])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, ["tier4_community", "tier5_snow_crab"])
         @info "  ✓ [CACHE] Step 7 Telemetry & Dispersal is up-to-date."
         return (status=:CACHED,)
     end
@@ -690,7 +690,7 @@ function run_step7_telemetry_movement(
     @info "  ✓ Publication dashboard saved to $dashboard_file"
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
         tier_name = "Step 7: Telemetry ADR",
         status = "COMPLETED",
@@ -704,24 +704,24 @@ function run_step7_telemetry_movement(
 end
 
 """
-    run_step8_master_harmonization(au_master, tier1_table, tier2_table, tier3_table, tier4_table, tier5_table, m_crab, chn_crab, db_dir, db_path; opts=PipelineOptions(), force=false) -> DataFrame
+    run_step8_master_harmonization(au_master, tier1_table, tier2_table, tier3_table, tier4_table, tier5_table, m_crab, chn_crab, bundle_dir, lakehouse_path; opts=PipelineOptions(), force=false) -> DataFrame
 
-Step 8: Assembles Master Harmonized Table, runs high-speed DuckDB SQL queries, and exports GeoJSON.
+Step 8: Assembles the master harmonized table, filters critical habitat rows, and exports GeoJSON.
 """
 function run_step8_master_harmonization(
     au_master,
     tier1_table::DataFrame, tier2_table::DataFrame, tier3_table::DataFrame,
     tier4_table::DataFrame, tier5_table::DataFrame,
     m_crab, chn_crab,
-    db_dir::AbstractString, db_path::AbstractString;
+    bundle_dir::AbstractString, lakehouse_path::AbstractString;
     opts::PipelineOptions=PipelineOptions(),
     force=false
 )
     tier_id = "step8_harmonization"
     traits = Dict{Symbol, Any}(:rows => au_master.n_units, :hash => "master_harmonization")
-    bundle_path = joinpath(db_dir, "step8_harmonization")
+    bundle_path = joinpath(bundle_dir, "step8_harmonization")
 
-    @info "Step 8: Creating Master Harmonized Table & Zero-Copy SQL Habitat Query..."
+    @info "Step 8: Creating Master Harmonized Table and selecting high-suitability habitat..."
     df_master_harmonized = DataFrame(
         unit_id = 1:au_master.n_units,
         s_x = [c[1] for c in au_master.centroids],
@@ -743,22 +743,20 @@ function run_step8_master_harmonization(
         biomass_mean = tier5_table.pred_mean,
         biomass_sd   = tier5_table.pred_sd
     )
-    write_tier_table!(db_path, df_master_harmonized, "master_harmonized_summary")
+    write_tier_table!(lakehouse_path, df_master_harmonized, "master_harmonized_summary")
 
-    df_critical_habitat = query_duckdb(db_path, """
-        SELECT 
-            m.unit_id, m.s_x, m.s_y,
-            m.hsi_mean AS habitat_suitability,
-            m.biomass_mean AS expected_biomass,
-            m.temp_mean AS bottom_temperature,
-            m.substrate_mean AS substrate_grain,
-            m.depth_mean AS bathymetry,
-            m.slope_mean AS seabed_slope,
-            m.pc1_mean AS community_gradient_pc1
-        FROM master_harmonized_summary m
-        WHERE m.hsi_mean >= 0.70
-        ORDER BY expected_biomass DESC
-    """)
+    df_critical_habitat = select(
+        filter(row -> row.hsi_mean >= 0.70, df_master_harmonized),
+        :unit_id, :s_x, :s_y,
+        :hsi_mean => :habitat_suitability,
+        :biomass_mean => :expected_biomass,
+        :temp_mean => :bottom_temperature,
+        :substrate_mean => :substrate_grain,
+        :depth_mean => :bathymetry,
+        :slope_mean => :seabed_slope,
+        :pc1_mean => :community_gradient_pc1
+    )
+    sort!(df_critical_habitat, :expected_biomass; rev = true)
 
     println("\nTop 5 High-Suitability (HSI >= 0.70) Snow Crab Habitats on Master Network:")
     display(first(df_critical_habitat, 5))
@@ -774,9 +772,9 @@ function run_step8_master_harmonization(
     @info "Master GeoJSON Map exported successfully to $geojson_file"
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id = tier_id,
-        tier_name = "Step 8: Master Refugia SQL",
+        tier_name = "Step 8: Master Refugia",
         status = "COMPLETED",
         update_frequency = "Final Integration",
         traits = traits,
@@ -789,7 +787,7 @@ end
 
 """
     run_tier6_composition(df_bio, au_master, tier1_table, tier3_table,
-                          tier4_table, tier5_table, db_dir, db_path;
+                          tier4_table, tier5_table, bundle_dir, lakehouse_path;
                           opts=PipelineOptions(), force=false) -> NamedTuple
 
 Step 6: Fits three linked sub-models on individual biological sub-sample data to
@@ -835,8 +833,8 @@ At each posterior draw \$s\$, unit \$u\$, year \$t\$:
                            × ρ̂^{(s)}_{g|ℓ}(u,t)
                            × μ̂^{(s)}_{m|g,ℓ}(u,t)
 
-Results are stored as posterior mean + 2.5/97.5% CI in a long-format DuckDB
-table `tier6_composition` with columns: `unit_id`, `year`, `size_bin`, `sex`,
+Results are stored as posterior mean + 2.5/97.5% CI in a long-format Parquet
+table `tier6_composition.parquet` with columns: `unit_id`, `year`, `size_bin`, `sex`,
 `maturity`, `n_mean`, `n_lower`, `n_upper`.
 """
 function run_tier6_composition(
@@ -846,19 +844,19 @@ function run_tier6_composition(
     tier3_table  :: DataFrame,
     tier4_table  :: DataFrame,
     tier5_table  :: DataFrame,
-    db_dir       :: AbstractString,
-    db_path      :: AbstractString;
+    bundle_dir       :: AbstractString,
+    lakehouse_path      :: AbstractString;
     opts         :: PipelineOptions = PipelineOptions(),
     force        :: Bool            = false
 )::NamedTuple
 
     tier_id     = "tier6_composition"
     traits      = compute_data_traits(df_bio; temporal_col=:year)
-    bundle_path = joinpath(db_dir, "tier6_composition")
+    bundle_path = joinpath(bundle_dir, "tier6_composition")
 
-    if !force && is_tier_up_to_date(db_path, tier_id, traits, ["tier5_snow_crab"])
+    if !force && is_tier_up_to_date(lakehouse_path, tier_id, traits, ["tier5_snow_crab"])
         @info "  ✓ [CACHE] Tier 6 Composition is up-to-date. Loading persisted tables..."
-        comp_tbl = read_tier_table(db_path, "tier6_composition")
+        comp_tbl = read_tier_table(lakehouse_path, "tier6_composition")
         return (table=comp_tbl, status=:CACHED)
     end
 
@@ -1029,12 +1027,12 @@ function run_tier6_composition(
         n_upper   = n_uppers_col
     )
 
-    write_tier_table!(db_path, ps_records, "tier6_composition")
+    write_tier_table!(lakehouse_path, ps_records, "tier6_composition")
     @info "  Saved tier6_composition: $(nrow(ps_records)) rows " *
           "($(au_master.n_units) units × $(T_N) years × $(L) bins × 2 sexes × 2 maturity)."
 
     update_manifest_entry!(
-        db_path;
+        lakehouse_path;
         tier_id        = tier_id,
         tier_name      = "Tier 6: Size-Sex-Maturity Composition",
         status         = "COMPLETED",
@@ -1050,14 +1048,14 @@ function run_tier6_composition(
 end
 
 # ==============================================================================
-# SECTION 3: TOP-LEVEL WORKFLOW ORCHESTRATOR & SINGLE-CALL SEGMENT UPDATER
+# TOP-LEVEL WORKFLOW ORCHESTRATOR & SINGLE-CALL SEGMENT UPDATER
 # ==============================================================================
 
 """
-    update_segment!(segment::Symbol; force=true, opts=PipelineOptions(), db_dir=joinpath(@__DIR__, "project_db"), kwargs...)
+    update_segment!(segment::Symbol; force=true, opts=PipelineOptions(), bundle_dir=joinpath(@__DIR__, "project_db"), kwargs...)
 
 Executes or updates a single specific segment directly. Automatically resolves and loads
-upstream dependencies from DuckDB / JLD2 caches if available, or fits missing upstream
+upstream dependencies from lakehouse Parquet tables and JLD2 bundles if available, or fits missing upstream
 prerequisites on demand.
 
 # Supported Segments
@@ -1083,8 +1081,8 @@ function update_segment!(
     segment::Symbol;
     force=true,
     opts::PipelineOptions=PipelineOptions(),
-    db_dir=joinpath(@__DIR__, "project_db"),
-    db_path=joinpath(db_dir, "master_hierarchical_project.duckdb"),
+    bundle_dir=joinpath(@__DIR__, "project_db"),
+    lakehouse_path=joinpath(bundle_dir, "master_hierarchical_project"),
     kwargs...
 )
     seg_clean = Symbol(lowercase(string(segment)))
@@ -1114,52 +1112,52 @@ function update_segment!(
 
     au_master = assign_spatial_units(all_sx, all_sy; area_method=:cvt, target_units=80, min_area=5.0, geom_hull=master_hull, merge_small_polygons=true)
 
-    init_pipeline_manifest!(db_path)
+    init_pipeline_manifest!(lakehouse_path)
 
-    # 1. Tier 1
+    # Tier 1
     if seg_clean in [:tier1, :depth, :bathymetry]
-        return run_tier1_depth(df_bathy, au_sub, au_temp, au_comm, au_master, db_dir, db_path; opts=opts, force=force)
+        return run_tier1_depth(df_bathy, au_sub, au_temp, au_comm, au_master, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
-    t1 = run_tier1_depth(df_bathy, au_sub, au_temp, au_comm, au_master, db_dir, db_path; opts=opts, force=false)
+    t1 = run_tier1_depth(df_bathy, au_sub, au_temp, au_comm, au_master, bundle_dir, lakehouse_path; opts=opts, force=false)
 
-    # 2. Tier 2
+    # Tier 2
     if seg_clean in [:tier2, :substrate, :grain]
-        return run_tier2_substrate(df_sub, au_sub, au_comm, au_master, t1.model, t1.chain, db_dir, db_path; opts=opts, force=force)
+        return run_tier2_substrate(df_sub, au_sub, au_comm, au_master, t1.model, t1.chain, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
-    t2 = run_tier2_substrate(df_sub, au_sub, au_comm, au_master, t1.model, t1.chain, db_dir, db_path; opts=opts, force=false)
+    t2 = run_tier2_substrate(df_sub, au_sub, au_comm, au_master, t1.model, t1.chain, bundle_dir, lakehouse_path; opts=opts, force=false)
 
-    # 3. Tier 3
+    # Tier 3
     if seg_clean in [:tier3, :temp, :temperature, :oceanography]
-        return run_tier3_temperature(df_temp, au_temp, au_comm, au_master, t1.model, t1.chain, db_dir, db_path; opts=opts, force=force)
+        return run_tier3_temperature(df_temp, au_temp, au_comm, au_master, t1.model, t1.chain, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
-    t3 = run_tier3_temperature(df_temp, au_temp, au_comm, au_master, t1.model, t1.chain, db_dir, db_path; opts=opts, force=false)
+    t3 = run_tier3_temperature(df_temp, au_temp, au_comm, au_master, t1.model, t1.chain, bundle_dir, lakehouse_path; opts=opts, force=false)
 
-    # 4. Tier 4
+    # Tier 4
     if seg_clean in [:tier4, :community, :hsi, :pca]
-        return run_tier4_community(df_species_comp, au_comm, au_master, t1.model, t1.chain, t2.sub_means_comm, t2.sub_sds_comm, t3.temp_means_comm, t3.temp_sds_comm, db_dir, db_path; opts=opts, force=force)
+        return run_tier4_community(df_species_comp, au_comm, au_master, t1.model, t1.chain, t2.sub_means_comm, t2.sub_sds_comm, t3.temp_means_comm, t3.temp_sds_comm, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
-    t4 = run_tier4_community(df_species_comp, au_comm, au_master, t1.model, t1.chain, t2.sub_means_comm, t2.sub_sds_comm, t3.temp_means_comm, t3.temp_sds_comm, db_dir, db_path; opts=opts, force=false)
+    t4 = run_tier4_community(df_species_comp, au_comm, au_master, t1.model, t1.chain, t2.sub_means_comm, t2.sub_sds_comm, t3.temp_means_comm, t3.temp_sds_comm, bundle_dir, lakehouse_path; opts=opts, force=false)
 
-    # 5. Tier 5
+    # Tier 5
     if seg_clean in [:tier5, :crab, :snow_crab, :biomass]
-        return run_tier5_biomass(df_crab, au_master, t1.table, t2.table, t3.table, t4.table, db_dir, db_path; opts=opts, force=force)
+        return run_tier5_biomass(df_crab, au_master, t1.table, t2.table, t3.table, t4.table, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
-    t5 = run_tier5_biomass(df_crab, au_master, t1.table, t2.table, t3.table, t4.table, db_dir, db_path; opts=opts, force=false)
+    t5 = run_tier5_biomass(df_crab, au_master, t1.table, t2.table, t3.table, t4.table, bundle_dir, lakehouse_path; opts=opts, force=false)
 
-    # 6. Tier 6
+    # Tier 6
     if seg_clean in [:tier6, :composition, :size, :demographics]
-        return run_tier6_composition(df_bio, au_master, t1.table, t3.table, t4.table, t5.table, db_dir, db_path; opts=opts, force=force)
+        return run_tier6_composition(df_bio, au_master, t1.table, t3.table, t4.table, t5.table, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
-    run_tier6_composition(df_bio, au_master, t1.table, t3.table, t4.table, t5.table, db_dir, db_path; opts=opts, force=false)
+    run_tier6_composition(df_bio, au_master, t1.table, t3.table, t4.table, t5.table, bundle_dir, lakehouse_path; opts=opts, force=false)
 
-    # 7. Step 7
+    # Step 7
     if seg_clean in [:step7, :movement, :telemetry, :adr, :hydrodynamic]
-        return run_step7_telemetry_movement(au_master, t4.table, t5.table, domain_km, db_dir, db_path; opts=opts, force=force)
+        return run_step7_telemetry_movement(au_master, t4.table, t5.table, domain_km, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
 
-    # 8. Step 8
-    if seg_clean in [:step8, :harmonization, :summary, :sql, :geojson]
-        return run_step8_master_harmonization(au_master, t1.table, t2.table, t3.table, t4.table, t5.table, t5.model, t5.chain, db_dir, db_path; opts=opts, force=force)
+    # Step 8
+    if seg_clean in [:step8, :harmonization, :summary, :geojson]
+        return run_step8_master_harmonization(au_master, t1.table, t2.table, t3.table, t4.table, t5.table, t5.model, t5.chain, bundle_dir, lakehouse_path; opts=opts, force=force)
     end
 
     error("Unknown workflow segment: :$segment. Supported: :tier1–:tier6, :telemetry, :harmonization")
@@ -1244,35 +1242,35 @@ function run_hierarchical_workflow(;
         geom_hull = master_hull, merge_small_polygons = true
     )
 
-    db_dir = joinpath(@__DIR__, "project_db")
-    mkpath(db_dir)
-    db_path = joinpath(db_dir, "master_hierarchical_project.duckdb")
+    bundle_dir = joinpath(@__DIR__, "project_db")
+    mkpath(bundle_dir)
+    lakehouse_path = joinpath(bundle_dir, "master_hierarchical_project")
 
-    if clean && isfile(db_path)
-        @info "Cleaning existing project database '$db_path'..."
-        rm(db_path; force=true)
+    if clean && isdir(lakehouse_path)
+        @info "Cleaning existing lakehouse collection '$lakehouse_path'..."
+        rm(lakehouse_path; recursive = true, force = true)
     end
-    init_pipeline_manifest!(db_path)
+    init_pipeline_manifest!(lakehouse_path)
 
-    check_pipeline_status(db_path, get_pipeline_spec(mock_data; opts=opts); verbose=true)
+    check_pipeline_status(lakehouse_path, get_pipeline_spec(mock_data; opts=opts); verbose=true)
 
     # --------------------------------------------------------------------------
     # EXECUTE SEGMENTS
     # --------------------------------------------------------------------------
     run_t1_force = force || (:tier1 in steps) || (:depth in steps) || (:bathymetry in steps)
-    t1 = run_tier1_depth(df_bathy, au_sub, au_temp, au_comm, au_master, db_dir, db_path; opts=opts, force=run_t1_force)
+    t1 = run_tier1_depth(df_bathy, au_sub, au_temp, au_comm, au_master, bundle_dir, lakehouse_path; opts=opts, force=run_t1_force)
     
     run_t2_force = force || (:tier2 in steps) || (:substrate in steps) || (:grain in steps)
     t2 = run_tier2_substrate(
         df_sub, au_sub, au_comm, au_master,
-        t1.model, t1.chain, db_dir, db_path;
+        t1.model, t1.chain, bundle_dir, lakehouse_path;
         opts=opts, force=run_t2_force
     )
 
     run_t3_force = force || (:tier3 in steps) || (:temp in steps) || (:temperature in steps)
     t3 = run_tier3_temperature(
         df_temp, au_temp, au_comm, au_master,
-        t1.model, t1.chain, db_dir, db_path;
+        t1.model, t1.chain, bundle_dir, lakehouse_path;
         opts=opts, force=run_t3_force
     )
 
@@ -1282,7 +1280,7 @@ function run_hierarchical_workflow(;
         t1.model, t1.chain,
         t2.sub_means_comm, t2.sub_sds_comm,
         t3.temp_means_comm, t3.temp_sds_comm,
-        db_dir, db_path;
+        bundle_dir, lakehouse_path;
         opts=opts, force=run_t4_force
     )
 
@@ -1290,7 +1288,7 @@ function run_hierarchical_workflow(;
     t5 = run_tier5_biomass(
         df_crab, au_master,
         t1.table, t2.table, t3.table, t4.table,
-        db_dir, db_path;
+        bundle_dir, lakehouse_path;
         opts=opts, force=run_t5_force
     )
 
@@ -1299,20 +1297,20 @@ function run_hierarchical_workflow(;
     run_tier6_composition(
         df_bio, au_master,
         t1.table, t3.table, t4.table, t5.table,
-        db_dir, db_path;
+        bundle_dir, lakehouse_path;
         opts=opts, force=run_t6_force
     )
 
     run_s7_force = force || (:step7 in steps) || (:movement in steps) || (:telemetry in steps)
     run_step7_telemetry_movement(
-        au_master, t4.table, t5.table, domain_km, db_dir, db_path;
+        au_master, t4.table, t5.table, domain_km, bundle_dir, lakehouse_path;
         opts=opts, force=run_s7_force
     )
 
     run_s8_force = force || (:step8 in steps) || (:harmonization in steps) || (:summary in steps)
     run_step8_master_harmonization(
         au_master, t1.table, t2.table, t3.table, t4.table, t5.table,
-        t5.model, t5.chain, db_dir, db_path;
+        t5.model, t5.chain, bundle_dir, lakehouse_path;
         opts=opts, force=run_s8_force
     )
 
@@ -1342,10 +1340,10 @@ function main(args::Vector{String})
     )
 
     if "--status" in args
-        db_dir = joinpath(@__DIR__, "project_db")
-        db_path = joinpath(db_dir, "master_hierarchical_project.duckdb")
+        bundle_dir = joinpath(@__DIR__, "project_db")
+        lakehouse_path = joinpath(bundle_dir, "master_hierarchical_project")
         mock_data = TethysBayes_data(type="hierarchical", seed=123)
-        check_pipeline_status(db_path, get_pipeline_spec(mock_data; opts=opts); verbose=true)
+        check_pipeline_status(lakehouse_path, get_pipeline_spec(mock_data; opts=opts); verbose=true)
     else
         force_flag = "--force" in args
         clean_flag = "--clean" in args

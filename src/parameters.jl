@@ -170,7 +170,7 @@ function build_param_registry(M::NamedTuple; prefix::String = "")
     is_multivariate = arch == "multivariate"
     outcomes_N = get(M, :outcomes_N, 1)
 
-    # 1. Intercept
+    # Intercept
     if get(M, :add_intercept, false)
         intercept_prior = get(M, :intercept_prior, Normal(0, 5))
         shared_intercept = get(M, :shared_intercept, get(M, :intercept_shared, false))
@@ -201,7 +201,7 @@ function build_param_registry(M::NamedTuple; prefix::String = "")
         end
     end
 
-    # 2. Fixed Effects
+    # Fixed Effects
     if get(M, :Xfixed_N, 0) > 0
         n_fixed = M.Xfixed_N
         if is_multivariate
@@ -252,7 +252,7 @@ function build_param_registry(M::NamedTuple; prefix::String = "")
         end
     end
 
-    # 3. Model Components
+    # Model Components
     if haskey(M, :components) && !isempty(M.components)
         for spec in M.components
             comp_obj = spec.component_obj
@@ -344,7 +344,7 @@ function build_param_registry(M::NamedTuple; prefix::String = "")
         end
     end
 
-    # 4. Spatiotemporal Interaction
+    # Spatiotemporal Interaction
     if get(M, :model_st, "none") != "none"
         st_prior = if haskey(M, :sigma_st_interaction_prior)
             M.sigma_st_interaction_prior
@@ -376,7 +376,7 @@ function build_param_registry(M::NamedTuple; prefix::String = "")
         ))
     end
 
-    # 5. Spectral Orientation (Householder Reflection)
+    # Spectral Orientation (Householder Reflection)
     if is_multivariate && get(M, :spectral_orientation, false)
         v_refl_sym = !isempty(prefix) ? Symbol("v_unscaled_reflection_$(prefix)") : :reflection_vector_unconstrained_reflection
         add_descriptor!(reg, ParamDescriptor(
@@ -389,7 +389,7 @@ function build_param_registry(M::NamedTuple; prefix::String = "")
         ))
     end
 
-    # 6. Likelihood parameters
+    # Likelihood parameters
     if is_multivariate && outcomes_N > 1 && !get(M, :is_multinomial, false)
         l_corr_sym = !isempty(prefix) ? Symbol("L_corr_$(prefix)") : :correlation_cholesky
         add_descriptor!(reg, ParamDescriptor(
@@ -430,7 +430,7 @@ function build_param_registry(M::NamedTuple; prefix::String = "")
         end
     end
 
-    # 7. Nested / Transfer Sub-models (recursive registration with prefix)
+    # Nested / Transfer Sub-models (recursive registration with prefix)
     if haskey(M, :nested_components) && !isempty(M.nested_components)
         for (k, sub_M) in M.nested_components
             sub_prefix = isempty(prefix) ? string(k) : "$(prefix)_$(k)"
@@ -729,7 +729,7 @@ function get_samples(
     expected_len::Union{Int, Nothing} = nothing,
     reshape_to_shape::Bool = true
 )
-    # 1. Lookup matching descriptor from by_component
+    # Lookup matching descriptor from by_component
     has_role = haskey(reg.by_component, component_key) &&
       haskey(reg.by_component[component_key], role)
     if !has_role
@@ -900,46 +900,40 @@ end
 # =============================================================================
 """
     find_chain_param(reg::ParamRegistry, requested::AbstractString;
-
                      outcome_idx::Union{Int, Nothing}=nothing)
 
-Resolve a parameter name to the concrete chain column it was registered under.
-# Resolution rules (in order)
-1. **Exact match** — `requested` is a registered name.
-2. **Outcome-specific match** — `"\$(requested)_\$(outcome_idx)"` or
-   `"\$(requested)[\$(outcome_idx)]"`, for multivariate models.
-3. **Base match** — `requested` is a *base* name with several concrete
-   registrations (e.g. one per outcome, or indexed variants such as
-   `phi[1,1]`). The unambiguous structural form is returned: the bare base, then a
-   bracketed variant, then a numeric-suffix variant.
-There are **no aliases, abbreviations, or substring fallbacks**. A parameter has
-exactly one supported name — the one `build_param_registry` registered. This is
-deliberate: the previous implementation rewrote names (`ure_*` → `innovations_*`,
-`beta` → `Xfixed_beta_prop`, `sre_*` → `latent_*`) and, when several candidates
-matched, silently selected one. For an attribution or effect-size workflow that
-resolves to the wrong coefficient without any error, which is worse than failing.
-Use the canonical name from `get_descriptors_by_role` / `reg.names`.
+Resolves a canonical parameter name to the concrete chain column registered in `reg`.
+
+# Resolution Precedence
+- **Exact match**: `requested` is present in `reg.names`.
+- **Outcome-specific match**: `"\$(requested)_\$(outcome_idx)"` or
+  `"\$(requested)[\$(outcome_idx)]"` for multivariate models.
+- **Base match**: `requested` matches a registered base name with concrete variants
+  (preferring the bare base, then bracketed indices, then numeric suffixes).
+
+No aliases, abbreviations, or substring fallbacks are applied; unregistered names emit a
+warning and return `""`. Canonical names are available via `get_descriptors_by_role` or
+`reg.names`.
 
 # Arguments
 - `reg::ParamRegistry`: Parameter registry for the model.
-- `requested::AbstractString`: The canonical parameter name.
+- `requested::AbstractString`: Canonical parameter name.
 - `outcome_idx::Union{Int, Nothing}`: Optional outcome index.
 
 # Returns
-- `String`: The resolved chain column name, or `""` if `requested` is not a
-  registered name.
+- `String`: Resolved chain column name, or `""` if `requested` is not registered.
 """
 function find_chain_param(
     reg::ParamRegistry,
     requested::AbstractString;
     outcome_idx::Union{Int, Nothing} = nothing
 )
-    # 1) Exact match in registered names
+    # Exact match in registered names
     if requested in reg.names
         return String(requested)
     end
 
-    # 2) If outcome index provided, try "_k" or "[k]"
+    # Outcome-specific match ("_k" or "[k]")
     if !isnothing(outcome_idx)
         s1 = "$(requested)_$(outcome_idx)"
         s2 = "$(requested)[$(outcome_idx)]"
@@ -951,7 +945,7 @@ function find_chain_param(
         end
     end
 
-    # 3) Base match: `requested` is a base name with concrete registrations.
+    # Base match: `requested` is a base name with concrete registrations.
     base = String(first(Base.split(requested, '[')))
     if haskey(reg.by_base, base)
         candidates = reg.by_base[base]

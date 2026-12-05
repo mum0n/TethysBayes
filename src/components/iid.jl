@@ -1,44 +1,37 @@
 """
     IID <: ComponentModel
 
-A simple Independent and Identically Distributed (IID) random effect, representing
-unstructured noise or heterogeneity. Each latent effect is drawn independently from
-the same normal distribution.
-
-# Version
-v1.0.0
+Independent and Identically Distributed (IID) Gaussian random effect component for
+unstructured group-level heterogeneity.
 
 # Mathematical Summary
-The IID component models a latent field \$\\phi\$ where each element \$\\phi_i\$ is drawn
-independently from a zero-mean normal distribution with a shared standard deviation
-\$\\sigma\$:
-\$\\phi_i \\sim \\mathcal{N}(0, \\sigma^2)\$
+The IID component models a latent vector \$\\boldsymbol{\\phi}\$ where each group effect
+\$\\phi_i\$ is drawn independently from a zero-mean normal distribution with common
+standard deviation \$\\sigma\$:
+\$\\phi_i \\sim \\mathcal{N}(0, \\sigma^2)\$.
 
-The joint distribution is therefore a multivariate normal with a diagonal covariance
-matrix:
-\$\\boldsymbol{\\phi} \\sim \\mathcal{N}(\\mathbf{0}, \\sigma^2 I)\$
-where \$I\$ is the identity matrix.
+Equivalently, the joint prior distribution is:
+\$\\boldsymbol{\\phi} \\sim \\mathcal{N}(\\mathbf{0}, \\sigma^2 I)\$.
 
 # Computational Methods
-- `:noncentered` (Default, AD-friendly): Samples standard normal innovations and
-  scales them by `sigma`. Recommended for gradient-based samplers like NUTS.
-- `:centered` (Didactic, Not AD-friendly): Samples the latent effects directly from
-  the `MvNormal` distribution defined by `sigma`. This can be less efficient for
-  MCMC due to posterior correlations.
+- `:noncentered` (default): Non-centered parameterization \$\\boldsymbol{\\phi} = \\sigma \\mathbf{z}\$
+  with \$\\mathbf{z} \\sim \\mathcal{N}(\\mathbf{0}, I)\$.
+- `:centered`: Direct sampling from \$\\mathcal{N}(\\mathbf{0}, \\sigma^2 I)\$.
+- `:marginalized`: Exact closed-form analytical marginalization of the group intercepts.
 
 # Inputs
 - **Required**:
-  - An index variable (e.g., `group_id`) passed to `random()`.
+  - A grouping index variable (e.g., `group_id`) passed to `random()`.
 - **Optional (in `random()` call)**:
-  - `sigma`: `UnivariateDistribution`, prior for the standard deviation of the effect.
-    Default: `Exponential(1.0)`.
-  - `method`: `Symbol`, computational method (`:noncentered` or `:centered`). Default:
-    `:noncentered`.
+  - `sigma`: `UnivariateDistribution` or `Real`, prior or fixed value for the standard
+    deviation. Default: `Exponential(1.0)`.
+  - `method`: `Symbol`, computational method (`:noncentered`, `:centered`, or
+    `:marginalized`). Default: `:noncentered`.
 
 # Outputs (Parameter Names)
-- `sigma_<key>`: The standard deviation of the IID effect.
-- `innovations_<key>`: The raw standard normal innovations for the effect (for `:noncentered`).
-- `latent_<key>`: The latent IID effect (for `:centered`).
+- `sigma_<key>`: Standard deviation of the IID effect.
+- `innovations_<key>`: Standard normal innovations (for `:noncentered`).
+- `latent_<key>`: Latent IID effect vector (for `:centered`).
 """
 struct IID <: ComponentModel
     sigma::Union{UnivariateDistribution, Real}

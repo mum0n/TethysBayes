@@ -88,10 +88,10 @@ end
 # ╔═╡ e4a4e4b5-d720-4dee-871b-378488d99430
 md"""
 ---
-## 1. Scottish Lip Cancer Benchmark Dataset
+## Scottish Lip Cancer Benchmark Dataset
 
-We load the canonical Scottish Lip Cancer dataset ($S = 56$ administrative districts),
-providing observed incident cases $y_i$, expected cases $E_i$, percentage of population
+The canonical Scottish Lip Cancer dataset ($S = 56$ administrative districts)
+provides observed incident cases $y_i$, expected cases $E_i$, percentage of population
 engaged in outdoor agricultural/forestry occupations $x_i$, adjacency graph $W$, and polygon geometries.
 """
 
@@ -142,7 +142,7 @@ end
 # ╔═╡ f2d31ffb-647d-4841-972f-1e7ca88ca9f9
 md"""
 ---
-## 2. Simple Model: Poisson GLM with IID Spatial Heterogeneity
+## Simple Model: Poisson GLM with IID Spatial Heterogeneity
 
 The baseline model accounts for observational noise and unstructured regional variation:
 
@@ -216,11 +216,11 @@ end
 # ╔═╡ ae7bc533-0ac5-4681-894a-2cd7c85203c3
 md"""
 ---
-## 3. Intermediate Model: Spatio-Temporal BYM2 ⊗ AR(1) Interaction
+## Intermediate Model: Spatio-Temporal BYM2 ⊗ AR(1) Interaction
 
 When data span repeated annual censuses ($t = 1, \dots, T$), spatial autocorrelation and
-temporal persistence interact. We deploy the Besag-York-Mollié 2 (`BYM2`) formulation
-coupled to a first-order autoregressive `AR(1)` process:
+temporal persistence interact. The Besag-York-Mollié 2 (`BYM2`) formulation
+is coupled to a first-order autoregressive `AR(1)` process:
 
 $$\eta_{i, t} = \alpha + \beta_1 x_{i, t} + \psi_i + \gamma_t + \delta_{i, t}$$
 
@@ -302,10 +302,10 @@ end
 # ╔═╡ df884f8d-a0a0-47e4-8956-77a1de88d8d7
 md"""
 ---
-## 4. Complex Model: Continuous Random Fourier Features & Spatially Varying Coefficients
+## Complex Model: Continuous Random Fourier Features & Spatially Varying Coefficients
 
-In complex ecological and oceanographic domains, boundaries are continuous rather than discrete,
-and covariate effects vary non-stationarily over space. We deploy:
+In ecological and oceanographic domains, boundaries are continuous rather than discrete,
+and covariate effects vary non-stationarily over space:
 
 * **Random Fourier Features (`RFF`)**: Approximates a continuous stationary Matérn / Squared Exponential Gaussian Process kernel via randomized harmonic projections:
   $$\phi(\mathbf{s}) = \sqrt{\frac{2}{M}} \left[ \cos(\boldsymbol{\omega}_1^\top \mathbf{s} + b_1), \dots, \cos(\boldsymbol{\omega}_M^\top \mathbf{s} + b_M) \right]$$
@@ -383,7 +383,7 @@ end
 # ╔═╡ 43f1f39e-9973-4783-a4cf-2e012054c526
 md"""
 ---
-## 5. Model Comparison, Validation & Posterior Diagnostics
+## Model Comparison, Validation & Posterior Diagnostics
 
 Model validation across candidate architectures balances goodness of fit and penalizes effective complexity:
 """

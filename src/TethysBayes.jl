@@ -1,17 +1,12 @@
 """
     module TethysBayes
 
-Bayesian spatio-temporal modeling and inference suite.
-Formerly known as `TethysBayes`.
+Bayesian spatio-temporal modeling and inference framework.
 """
 module TethysBayes
 
-    # `Reexport` pulls another package's names into this module's namespace and
-    # re-exports them, so `using TethysBayes` also brings in that package's API. Turing is
-    # re-exported because TethysBayes is a framework built on it and users need `@model`,
-    # `NUTS` and friends; `Random`, `Distributions` and `DataFrames` are re-exported for
-    # the same convenience. Everything else is imported privately and, where the public
-    # API needs it, re-exported explicitly further down.
+    # Re-export core dependencies required at the user level for model specification,
+    # probability distributions, random number generation, and tabular data handling.
     using Reexport
 
     @reexport using Random 
@@ -35,7 +30,7 @@ module TethysBayes
         Dates,
         DelaunayTriangulation,
         DimensionalData,
-        DuckDB,
+
         LogExpFunctions,
         Distances,
         FFTW,
@@ -71,14 +66,9 @@ module TethysBayes
         CoordRefSystems, 
         Unitful
 
-    # Spatial/temporal partitioning engine. This lives in the
-    # Tethys.Partitioning module; its public API is imported explicitly so every
-    # internal call site and the `export` block further down keep working.
-    # Underscore-prefixed internals of Partitioning (`_compute_scaling_factor`,
-    # `nodes`, `_safe_mean`, `ensure_connected!`, ...) are deliberately NOT
-    # imported: `model.jl` owns `_compute_scaling_factor(evals::Vector{Float64},
-    # rank_deficiency::Int)`, consumed by the smoothness components, and merging
-    # the two same-named method tables would silently change dispatch.
+    # Import the public API of Tethys.Partitioning explicitly while keeping internal
+    # methods (such as `_compute_scaling_factor`) isolated from `model.jl` dispatch tables.
+    import Tethys
     using Tethys.Partitioning:
         assign_spatial_units,
         assign_spatial_units_inferred,
@@ -91,7 +81,7 @@ module TethysBayes
         spatial_radius_graph,
         scaling_factor_bym2,
         expand_hull,
-        build_hex_mesh_planar,
+        build_hex_mesh,
         map_point_to_units,
         lonlat_to_xy_km,
         xy_km_to_lonlat,
@@ -134,8 +124,11 @@ module TethysBayes
     # order is important:
     include( "data.jl")
     include( "derivatives.jl")
-    include( "hierarchical.jl") 
-    include( "input_output.jl")
+    include("lakehouse_storage.jl")
+    include("lakehouse_manifest.jl")
+    include("hierarchical.jl")
+    include("input_output.jl")
+    include("lakehouse_results.jl")
     include( "leaflet.jl")
     include( "likelihoods.jl")
     include( "model.jl")
@@ -145,13 +138,9 @@ module TethysBayes
     include( "reconstruction.jl")  
     include( "par.jl")
 
-    # component definitions
-    #
-    # `sort` matters: every component file performs top-level registration into the
-    # `COMPONENT_TYPE_REGISTRY` / `COMPONENT_CONSTRUCTORS` / `MODEL_TO_STRUCTURE_MAP`
-    # globals, so include order determines the order those registries are populated.
-    # `readdir` returns entries in filesystem order, which is not specified to be
-    # alphabetical; sorting keeps precompilation output reproducible across machines.
+    # Sort component files alphabetically so top-level registration into
+    # `COMPONENT_TYPE_REGISTRY`, `COMPONENT_CONSTRUCTORS`, and `MODEL_TO_STRUCTURE_MAP`
+    # occurs in a deterministic order across filesystems.
     components_dir = joinpath(srcdir, "components")
 
     for f in sort(readdir(components_dir))
@@ -167,7 +156,6 @@ module TethysBayes
     # User-facing API exports
     export 
         @tbm,
-        @TethysBayes,
         TethysBayes_config,
         model_results_comprehensive,
         convert_to_chains,
@@ -215,7 +203,7 @@ module TethysBayes
         scaling_factor_bym2,
         load_open_bathymetry,
         extract_hydrodynamic_dataset,
-        build_hex_mesh_planar,
+        build_hex_mesh,
         map_point_to_units,
         lonlat_to_xy_km,
         xy_km_to_lonlat,
@@ -247,7 +235,6 @@ module TethysBayes
         plot_diffusion_map, 
         plot_residence_time_map,
         plot_advection_arrows, 
-        plot_velocity_field, 
         plot_hexagonal_field,
         plot_hydrodynamic_stratification,
         plot_hydrodynamic_diffusion,
@@ -261,13 +248,11 @@ module TethysBayes
         utm_to_lonlat, 
         lonlat_to_utm,
         leaflet_choropleth, 
-        leaflet_spatial_map, 
         leaflet_spatial_graph,
         leaflet_hsi_map, 
         leaflet_diffusion_map, 
         leaflet_residence_time_map,
         leaflet_advection_arrows, 
-        leaflet_velocity_field,
         leaflet_spacetime_map,
 
         # Input / Output & Persistence exports
@@ -277,9 +262,10 @@ module TethysBayes
 
         save_TethysBayes_results, 
         load_TethysBayes_results, 
-        query_duckdb,   
-        export_posterior_samples_to_duckdb, 
-        import_posterior_samples_from_duckdb,
+        load_TethysBayes_table,
+        list_TethysBayes_tables,
+        save_posterior_samples,
+        load_posterior_samples,
         append_posterior_samples, 
         extend_sampling,
         save_TethysBayes_bundle, 
@@ -291,8 +277,7 @@ module TethysBayes
         save_model_ensemble, 
         bma_weighted_predictions, 
         save_out_of_sample_predictions,
-        export_results_to_csv, 
-        compact_duckdb,
+        export_results_to_csv,
 
         # Hierarchical Pipeline & Provenance exports
         compute_data_traits, 
@@ -316,17 +301,10 @@ module TethysBayes
     # ---------------------------------------------------------------------------
     # Runtime namespace for generated model code
     #
-    # The model body produced by `TethysBayes_text_assembler` used to be `Core.eval`'d in
-    # `TethysBayes` itself, so it resolved names -- `Normal`, `filldist`, `MvNormal`, `I`,
-    # `logistic`, ... -- only because `TethysBayes` happened to re-export Turing, Distributions
-    # and LinearAlgebra. That made the generated code's dependencies implicit and
-    # load-bearing: dropping a `using` from this module, or a future change to what we
-    # re-export, would silently change the code the generator emits.
-    #
-    # Generated code is now evaluated in `_GeneratedModelRuntime`, which declares exactly
-    # the imports it needs. Anything else it references has to be bound in explicitly
-    # below, so a missing dependency surfaces here rather than as a confusing
-    # UndefVarError at model-definition time.
+    # Code emitted by `TethysBayes_text_assembler` is evaluated inside
+    # `_GeneratedModelRuntime`, isolating its symbol resolution from top-level imports.
+    # Package functions referenced by generated model bodies must be explicitly bound
+    # via `_GENERATED_CODE_HELPERS`.
     # ---------------------------------------------------------------------------
     module _GeneratedModelRuntime
         using Turing
@@ -335,28 +313,14 @@ module TethysBayes
         using LinearAlgebra
         using Statistics
         using Random
-        # `logistic` / `logit`: re-exported by LogExpFunctions, which is where the
-        # generated body's bare `logistic(...)` calls come from.
         using LogExpFunctions
-        # `ifft`/`fft` for the Fourier-basis components, `CategoricalArray` for
-        # group-indexed effects.
         using FFTW
         using CategoricalArrays
-        # Cubic interpolation for the basis / spline components.
         using Interpolations
-        # `nzrange` for the `dag` component's generated neighbour loop. `SparseArrays`
-        # exports it and it is defined in TethysBayes, but the runtime module does not inherit
-        # TethysBayes's imports, so the unqualified name did not resolve there and `dag` failed at
-        # `rand(m)`. Same root cause as a missing entry in `_GENERATED_CODE_HELPERS` below.
         using SparseArrays
     end
 
-    # TethysBayes's own helpers, reachable from the generated body. Bound as values once every
-    # include has run, so the module needs no relative-path import.
-    #
-    # This list is the complete set of package functions the generated model body calls.
-    # Adding a name here is a deliberate act: if a component starts calling a new
-    # helper, the model fails to build with that name in the error until it is added.
+    # Package helper functions bound into `_GeneratedModelRuntime` for generated model evaluation.
     const _GENERATED_CODE_HELPERS = Symbol[
         :_model_float_type,
         :TethysBayes_Likelihood,
@@ -389,16 +353,9 @@ module TethysBayes
         :_sar_log_marginal_likelihood,
         :_spde_log_marginal_likelihood,
         :_tps_log_marginal_likelihood,
-        # --- added for the components that could not be sampled at all ---
-        # Each of these is a TethysBayes helper called from a generated model body. They were
-        # missing from this list, so `fft`, `wavelet` and `hyperbolic` all failed at
-        # `rand(m)` with `UndefVarError: <helper> not defined in
-        # _GeneratedModelRuntime` -- i.e. these three components could not be sampled at all.
-        # The error names the missing binding, which is the intended behaviour of the
-        # allowlist: add the name here rather than widening the runtime module.
-        :TethysBayes_fourier_basis,                      # `fft`
-        :TethysBayes_tensor_product_wavelet_basis,       # `wavelet`
-        :_evaluate_hyperbolic_kernel_matrix,      # `hyperbolic`
+        :TethysBayes_fourier_basis,
+        :TethysBayes_tensor_product_wavelet_basis,
+        :_evaluate_hyperbolic_kernel_matrix,
     ]
     for _helper in _GENERATED_CODE_HELPERS
         isdefined(@__MODULE__, _helper) || error(
@@ -410,15 +367,8 @@ module TethysBayes
     # ---------------------------------------------------------------------------
     # Precompilation workload
     #
-    # TethysBayes's hot path is runtime string codegen (`TethysBayes_text_assembler` -> `Core.eval`),
-    # so almost nothing in the model pipeline is compiled until a user first fits a
-    # model. This workload walks the representative path once at precompile time:
-    # formula parse -> config -> codegen -> model instantiation -> density evaluation ->
-    # chain conversion. It is deliberately tiny and uses prior sampling rather than
-    # NUTS, because the goal is to compile the machinery, not to spend time tuning.
-    #
-    # If anything here throws, precompilation of the whole package fails, so the
-    # workload must stay minimal and dependency-free.
+    # Exercises formula parsing, configuration, code generation, model instantiation,
+    # prior sampling, and chain conversion at precompile time.
     # ---------------------------------------------------------------------------
     PrecompileTools.@setup_workload begin
         _wl_df = DataFrames.DataFrame(

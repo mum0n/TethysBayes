@@ -2,9 +2,8 @@
     leaflet.jl
 
 Interactive Leaflet-based HTML visualization engine integration.
-All core and specialized Leaflet interactive dashboards and the `LeafletMap` type
-are now canonically defined in `TethysPlots` and re-exported here for full
-backward compatibility across TethysBayes models and diagnostics.
+Core and specialized Leaflet dashboards and the `LeafletMap` type are defined in
+`TethysPlots` and re-exported by `TethysBayes`.
 """
 
 # Re-exported from TethysPlots via TethysBayes.jl:

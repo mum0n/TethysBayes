@@ -1,41 +1,26 @@
 """
     Besag <: ComponentModel
 
-A component for a Besag model, also known as an Intrinsic Conditional Autoregressive
-(ICAR) model. This is a fundamental model for spatial data on a lattice or graph,
-where the value at a location is assumed to be conditionally dependent on the
-average of its neighbors.
-
-# Version
-v1.0.0
+Intrinsic Conditional Autoregressive (ICAR / Besag) component model for spatial data
+indexed on an undirected graph or lattice.
 
 # Mathematical Summary
-The Besag model defines a Gaussian Markov Random Field (GMRF) with a singular
-precision matrix (the graph Laplacian), making it an "intrinsic" GMRF. The
-conditional distribution of the spatial effect \$\\phi_i\$ at location \$i\$, given all
-other locations, is:
-\$\\phi_i | \\phi_{j \\ne i} \\sim \\mathcal{N}\\left( \\frac{1}{d_i} \\sum_{j \\sim i}
-  \\phi_j, \\frac{\\sigma^2}{d_i} \\right)\$
-where \$j \\sim i\$ denotes that \$j\$ is a neighbor of \$i\$, and \$d_i\$ is the number of
-neighbors.
+The Besag model specifies an intrinsic Gaussian Markov Random Field (GMRF) whose
+full conditional distribution at node \$i\$ given all other nodes is:
+\$\\phi_i \\mid \\phi_{j \\ne i} \\sim \\mathcal{N}\\left( \\frac{1}{d_i} \\sum_{j \\sim i} \\phi_j, \\frac{\\sigma^2}{d_i} \\right)\$
+where \$j \\sim i\$ indicates adjacency and \$d_i\$ is the degree of node \$i\$.
 
-The joint precision matrix is the graph Laplacian, \$Q = D - W\$, where \$D\$ is the
-diagonal degree matrix and \$W\$ is the adjacency matrix. Because \$Q\$ is
-rank-deficient (its rows sum to zero), a sum-to-zero constraint
-(\$\\sum_i \\phi_i = 0\$) is imposed on the latent field to ensure identifiability
-from the global intercept.
+The joint precision matrix is the graph Laplacian \$Q = D - W\$, where \$D\$ is the
+diagonal degree matrix and \$W\$ is the symmetric adjacency matrix. Because \$Q\$ is
+singular with a null space spanned by the indicator vectors of each connected
+component, sum-to-zero constraints are enforced across connected components to
+ensure identifiability with respect to the global intercept.
 
 # Assumptions
-- The spatial process is locally smooth, with values at neighboring locations being
-- The provided adjacency matrix `W` can represent either a single connected graph or
-  a disconnected graph with spatial islands. When multiple disconnected components or
-  isolated units are detected, `build_structure_template` automatically performs sub-graph
-  island normalization and component deflation (Freni-Sterrantino et al., 2018).
-
-# Best Use Case
-Modeling structured spatial random effects for areal or lattice data, such as
-disease mapping, real estate analysis, or ecological modeling, where there is a
-strong prior belief in local spatial smoothing.
+- Local spatial dependence is governed by first-order graph adjacency.
+- When `W` contains multiple connected components or isolated nodes,
+  `build_structure_template` performs connected-component scaling and null-space
+  deflation (Freni-Sterrantino et al., 2018).
 
 # Inputs
 - **Required**:
@@ -44,28 +29,23 @@ strong prior belief in local spatial smoothing.
 - **Optional (in `random()` call)**:
   - `sigma`: `UnivariateDistribution`, prior for the marginal standard deviation. Default:
     `Exponential(1.0)`.
-  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`, `:cholesky_sparse`).
-    Default: `:spectral`.
+  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`,
+    `:cholesky_sparse`, `:marginalized`). Default: `:spectral`.
 
 # Outputs (Parameter Names)
-- `sigma_<key>`: The marginal standard deviation of the latent field.
-- `innovations_<key>`: The raw standard normal innovations for the latent field.
-- `latent_<key>`: The reconstructed latent spatial field.
-
+- `sigma_<key>`: Marginal standard deviation of the latent field.
+- `innovations_<key>`: Standard normal innovations for the latent field.
+- `latent_<key>`: Reconstructed latent spatial field.
 
 # Key References
 - Besag, J. (1974). Spatial interaction and the statistical analysis of lattice
   systems. *Journal of the Royal Statistical Society: Series B (Methodological)*,
   36(2), 192-225.
+- Freni-Sterrantino, A., Ventrucci, M., & Rue, H. (2018). A note on intrinsic
+  conditional autoregressive models for disconnected graphs. *Spatial and
+  Spatio-temporal Epidemiology*, 26, 25-34.
 - Rue, H., & Held, L. (2005). *Gaussian Markov Random Fields: Theory and
   Applications*. CRC Press.
-- Wikipedia: Conditional autoregressive model
-
-# Fields
-- `sigma::UnivariateDistribution`: The prior for the marginal standard deviation of
-  the conditional spatial effect.
-- `method::Symbol`: The computational method. Can be `:spectral` (default, AD-safe),
-  `:cholesky` (AD-safe, dense), or `:cholesky_sparse` (didactic, not AD-safe).
 """
 struct Besag <: ComponentModel
     sigma::Union{UnivariateDistribution, Real}

@@ -11,6 +11,7 @@ AbstractPPL = "7a57a42e-76ec-4ea3-a279-07e840d6d9cf"
 AdvancedVI = "b5ca4192-6429-45e5-a2d9-87aec30a685c"
 Bijectors = "76274a88-744f-5084-9051-94815aaf08c4"
 BlackBoxOptim = "a134a8b2-14d6-55f6-9291-3336d3ab0209"
+CSV = "336ed68f-0bac-5ca0-87d4-7b16caf5d00b"
 CategoricalArrays = "324d7699-5711-5eae-9e2f-1d82baa6b597"
 Clustering = "aaaa29a8-35af-508c-8bc3-b662a17a0fe5"
 CoordRefSystems = "b46f11dc-f210-4604-bfba-323c1ec968cb"
@@ -22,7 +23,6 @@ DimensionalData = "0703355e-b756-11e9-17c0-8b28908087d0"
 Distances = "b4f34e82-e78d-54a5-968a-f98e89d6e8f7"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 DrWatson = "634d3b9d-ee7a-5ddf-bec9-22491ea816e1"
-DuckDB = "d2f5444f-75bc-4fdf-ac35-56f514c445e1"
 DynamicPPL = "366bfd00-2699-11ea-058f-f148b4cae6d8"
 Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
@@ -79,8 +79,8 @@ Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
 StatsPlots = "f3b207a7-027a-5e70-b257-86293d7955fd"
 
 [sources]
-Tethys = {path = "C:\\home\\jae\\projects\\Tethys"}
-TethysPlots = {path = "C:\\home\\jae\\projects\\TethysPlots"}
+Tethys = {path = "../Tethys"}
+TethysPlots = {path = "../TethysPlots"}
 
 [extensions]
 TethysBayesPlotsExt = ["Plots", "StatsPlots", "ColorSchemes"]
@@ -92,6 +92,7 @@ AbstractMCMC = "5"
 AbstractPPL = "0.15"
 AdvancedVI = "0.7"
 Bijectors = "0.16"
+CSV = "0.10"
 CategoricalArrays = "1"
 Clustering = "0.15"
 ColorSchemes = "3"
@@ -103,7 +104,6 @@ DifferentialEquations = "8"
 DimensionalData = "0.30"
 Distances = "0.10"
 Distributions = "0.25"
-DuckDB = "1.5"
 DynamicPPL = "0.42.14"
 Enzyme = "0.13"
 FFTW = "1"

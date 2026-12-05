@@ -3,7 +3,7 @@
 # TethysBayes Command-Line Interface (CLI) Runner: scripts/TethysBayesr.jl
 #
 # Parses declarative text configurations (TOML) to instantiate, sample, and
-# persist Bayesian Spatio-Temporal Models (@tbm) to JLD2 or DuckDB.
+# persist Bayesian Spatio-Temporal Models (@tbm) to the Tethys lakehouse.
 #
 # Usage:
 #   julia --project=. scripts/TethysBayesr.jl <config.toml> [options]
@@ -21,7 +21,7 @@ using Dates
 using Printf
 using Turing
 using DynamicPPL
-using DuckDB
+using CSV
 using JLD2
 
 # Load optional RData support if available
@@ -56,8 +56,8 @@ Usage:
 
 Options:
   -c, --config=<file>     Path to TOML configuration file
-  -o, --output=<path>     Override output file or directory path (.jld2 or .duckdb)
-  -f, --format=<fmt>      Override output format: 'jld2', 'duckdb', or 'both'
+  -o, --output=<path>     Override path relative to the TethysBayes lakehouse
+  -f, --format=<fmt>      Override output format: 'jld2', 'lakehouse', or 'both'
   -s, --samples=<N>       Override number of posterior MCMC samples
   -w, --warmup=<N>        Override number of warmup / adaptation steps
   --sampler=<name>        Override sampler: 'optimal', 'nuts', 'gibbs', 'mh'
@@ -68,7 +68,7 @@ Options:
 
 Example:
   julia --project=. scripts/TethysBayesr.jl scripts/config_bathymetry_rff.toml
-  julia --project=. scripts/TethysBayesr.jl --config=model.toml --format=duckdb
+  julia --project=. scripts/TethysBayesr.jl --config=model.toml --format=lakehouse
 """)
 end
 
@@ -175,7 +175,7 @@ end
 """
     load_input_dataset(cfg::Dict{String, Any}, config_dir::AbstractString)::DataFrame
 
-Loads a tabular dataset from various formats (.rda, .jld2, .csv, .duckdb).
+Loads a tabular dataset from RData, JLD2, CSV, or a TethysBayes lakehouse table.
 """
 function load_input_dataset(cfg::Dict{String, Any}, config_dir::AbstractString)::DataFrame
     data_cfg = get(cfg, "data", Dict{String, Any}())
@@ -185,26 +185,25 @@ function load_input_dataset(cfg::Dict{String, Any}, config_dir::AbstractString):
         error("Missing required configuration parameter: `[data].path`")
     end
 
-    data_path = resolve_file_path(String(data_path_raw), config_dir)
-    if !isfile(data_path)
-        error("Input data file not found at: $(data_path)")
-    end
-
     key = get(data_cfg, "key", nothing)
     explicit_fmt = lowercase(get(data_cfg, "format", "auto"))
-
+    raw_data_path = String(data_path_raw)
     fmt = if explicit_fmt != "auto"
         explicit_fmt
-    elseif endswith(lowercase(data_path), ".rda") || endswith(lowercase(data_path), ".rdata")
+    elseif endswith(lowercase(raw_data_path), ".rda") || endswith(lowercase(raw_data_path), ".rdata")
         "rda"
-    elseif endswith(lowercase(data_path), ".jld2")
+    elseif endswith(lowercase(raw_data_path), ".jld2")
         "jld2"
-    elseif endswith(lowercase(data_path), ".csv")
+    elseif endswith(lowercase(raw_data_path), ".csv")
         "csv"
-    elseif endswith(lowercase(data_path), ".duckdb") || endswith(lowercase(data_path), ".db")
-        "duckdb"
+    elseif isdir(raw_data_path)
+        "lakehouse"
     else
         "unknown"
+    end
+    data_path = fmt == "lakehouse" ? raw_data_path : resolve_file_path(raw_data_path, config_dir)
+    if fmt != "lakehouse" && !isfile(data_path)
+        error("Input data file not found at: $(data_path)")
     end
 
     println("[Data] Loading dataset from: ", data_path, " (format: ", fmt, ")")
@@ -242,27 +241,15 @@ function load_input_dataset(cfg::Dict{String, Any}, config_dir::AbstractString):
             error("Failed to load JLD2 data file: $(err)")
         end
 
-    elseif fmt == "duckdb"
-        try
-            table_name = get(data_cfg, "table", "data")
-            sql_query = get(data_cfg, "query", "SELECT * FROM $(table_name)")
-            df = TethysBayes.query_duckdb(data_path, sql_query)
-            println("[Data] Queried DuckDB table with size: ", size(df))
-            return df
-        catch err
-            error("Failed to query DuckDB file: $(err)")
-        end
+    elseif fmt == "lakehouse"
+        table_name = get(data_cfg, "table", "data")
+        df = TethysBayes.load_TethysBayes_table(data_path, table_name)
+        println("[Data] Loaded lakehouse table with size: ", size(df))
+        return df
 
     elseif fmt == "csv"
         try
-            # Fast zero-dependency CSV read via DuckDB's native parser
-            db = DuckDB.DB()
-            con = DuckDB.connect(db)
-            escaped_path = replace(data_path, "\\" => "/")
-            query = "SELECT * FROM read_csv_auto('$(escaped_path)')"
-            df = DataFrame(DuckDB.query(con, query))
-            DuckDB.disconnect(con)
-            DuckDB.close(db)
+            df = CSV.read(data_path, DataFrame)
             println("[Data] Loaded CSV with size: ", size(df))
             return df
         catch err
@@ -270,7 +257,7 @@ function load_input_dataset(cfg::Dict{String, Any}, config_dir::AbstractString):
         end
 
     else
-        error("Unsupported dataset format: '$(fmt)'. Expected .rda, .jld2, .csv, or .duckdb.")
+        error("Unsupported dataset format: '$(fmt)'. Expected .rda, .jld2, .csv, or a lakehouse table directory.")
     end
 end
 
@@ -288,7 +275,7 @@ function apply_preprocessing(df::DataFrame, cfg::Dict{String, Any}, config_dir::
 
     processed_df = copy(df)
 
-    # 1. Execute external user-defined preprocessing script if provided
+    # Execute external user-defined preprocessing script if provided
     if haskey(prep_cfg, "script")
         script_path_raw = String(prep_cfg["script"])
         script_file = resolve_file_path(script_path_raw, config_dir)
@@ -306,7 +293,7 @@ function apply_preprocessing(df::DataFrame, cfg::Dict{String, Any}, config_dir::
         end
     end
 
-    # 2. Execute custom transform function if named
+    # Execute custom transform function if named
     if haskey(prep_cfg, "transform")
         transform_name = Symbol(prep_cfg["transform"])
         println("[Preprocessing] Applying transform function: ", transform_name)
@@ -318,7 +305,7 @@ function apply_preprocessing(df::DataFrame, cfg::Dict{String, Any}, config_dir::
         end
     end
 
-    # 3. Execute inline code if provided
+    # Execute inline code if provided
     if haskey(prep_cfg, "code")
         code_str = String(prep_cfg["code"])
         println("[Preprocessing] Evaluating inline preprocessing code...")
@@ -361,7 +348,7 @@ function main()
     println("[Config] Reading configuration from: ", abspath(config_file))
     cfg = TOML.parsefile(config_file)
 
-    # 1. Extract metadata and model configuration
+    # Extract metadata and model configuration
     meta_cfg = get(cfg, "metadata", Dict{String, Any}())
     model_name = get(meta_cfg, "name", "TethysBayes_model")
     description = get(meta_cfg, "description", "TethysBayes Model Execution")
@@ -381,7 +368,7 @@ function main()
     prior_scheme_raw = get(model_cfg, "prior_scheme", "pcpriors")
     prior_scheme_sym = Symbol(prior_scheme_raw)
 
-    # 2. Load user-specified libraries (environment configuration)
+    # Load user-specified libraries (environment configuration)
     env_cfg = get(cfg, "environment", Dict{String, Any}())
     prep_cfg = get(cfg, "preprocessing", Dict{String, Any}())
     user_pkgs = String[]
@@ -395,13 +382,13 @@ function main()
         load_user_libraries(unique(user_pkgs))
     end
 
-    # 3. Load dataset
+    # Load dataset
     raw_df = load_input_dataset(cfg, config_dir)
 
-    # 4. User data preprocessing & transformation
+    # User data preprocessing and transformation
     df = apply_preprocessing(raw_df, cfg, config_dir)
 
-    # 5. Optional areal units or spatial graph matrix
+    # Optional areal units or spatial graph matrix
     au_obj = nothing
     data_cfg = get(cfg, "data", Dict{String, Any}())
     if haskey(data_cfg, "au_path")
@@ -413,7 +400,7 @@ function main()
         end
     end
 
-    # 6. Model instantiation
+    # Model instantiation
     println("[Model] Instantiating TethysBayes dynamic model...")
     t_start_inst = time()
     model = TethysBayes.TethysBayes_core(
@@ -431,7 +418,7 @@ function main()
         return 0
     end
 
-    # 7. MCMC Sampling Execution
+    # MCMC sampling execution
     sampling_cfg = get(cfg, "sampling", Dict{String, Any}())
     sample_override = cli_args[:sample]
     do_sample = sample_override !== nothing ? sample_override : get(sampling_cfg, "sample", true)
@@ -493,9 +480,9 @@ function main()
         end
     end
 
-    # 8. Analytical Output Persistence
+    # Analytical output persistence
     out_cfg = get(cfg, "output", Dict{String, Any}())
-    out_path_raw = cli_args[:output_path] !== nothing ? cli_args[:output_path] : get(out_cfg, "path", "output/$(model_name).jld2")
+    out_path_raw = cli_args[:output_path] !== nothing ? cli_args[:output_path] : get(out_cfg, "path", "output/$(model_name)")
     out_format_raw = lowercase(cli_args[:format] !== nothing ? cli_args[:format] : get(out_cfg, "format", "auto"))
     compress_opt = get(out_cfg, "compress", true)
     table_prefix = get(out_cfg, "table_prefix", "")
@@ -503,21 +490,15 @@ function main()
     # Automatically determine format from file extension if auto
     out_fmt = if out_format_raw != "auto"
         out_format_raw
-    elseif endswith(lowercase(out_path_raw), ".duckdb") || endswith(lowercase(out_path_raw), ".db")
-        "duckdb"
     elseif endswith(lowercase(out_path_raw), ".jld2")
         "jld2"
     else
-        "jld2"
+        "lakehouse"
     end
 
-    resolved_out_path = resolve_file_path(out_path_raw, config_dir)
-    out_dir = dirname(resolved_out_path)
-    if !isempty(out_dir) && !isdir(out_dir)
-        mkpath(out_dir)
-    end
-
-    println("[Output] Persisting model results to: ", resolved_out_path, " (format: ", out_fmt, ")")
+    resolved_out_path = String(out_path_raw)
+    println("[Output] Persisting model results to the Tethys lakehouse: ", resolved_out_path,
+        " (format: ", out_fmt, ")")
 
     if out_fmt == "jld2"
         saved_file = TethysBayes.save_TethysBayes_model(
@@ -530,11 +511,11 @@ function main()
         )
         println("[Output] Successfully saved JLD2 model file: ", saved_file)
 
-    elseif out_fmt == "duckdb"
+    elseif out_fmt == "lakehouse"
         if isnothing(res)
-            error("Cannot save DuckDB results without posterior samples. Enable `[sampling].sample = true`.")
+            error("Cannot save lakehouse results without posterior samples. Enable `[sampling].sample = true`.")
         end
-        saved_file = TethysBayes.save_TethysBayes_results(
+        saved_path = TethysBayes.save_TethysBayes_results(
             resolved_out_path,
             res;
             model = model,
@@ -543,13 +524,13 @@ function main()
             table_prefix = table_prefix,
             overwrite = true
         )
-        println("[Output] Successfully saved DuckDB database: ", saved_file)
+        println("[Output] Successfully saved results to Tethys lakehouse: ", saved_path)
 
     elseif out_fmt == "both"
         if isnothing(res)
             error("Cannot save complete bundle without posterior samples. Enable `[sampling].sample = true`.")
         end
-        base_name = replace(resolved_out_path, r"\.(jld2|duckdb|db)$"i => "")
+        base_name = replace(resolved_out_path, r"\.jld2$"i => "")
         saved_bundle = TethysBayes.save_TethysBayes_bundle(
             base_name,
             model,
@@ -561,9 +542,9 @@ function main()
         )
         println("[Output] Successfully saved complete TethysBayes bundle:")
         println("  - Model state:  ", saved_bundle.model_file)
-        println("  - Results data: ", saved_bundle.duckdb_file)
+        println("  - Results tables: ", saved_bundle.results_path)
     else
-        error("Unrecognized output format: '$(out_fmt)'. Must be 'jld2', 'duckdb', or 'both'.")
+        error("Unrecognized output format: '$(out_fmt)'. Must be 'jld2', 'lakehouse', or 'both'.")
     end
 
     println("\n[Complete] TethysBayes CLI execution finished successfully.")

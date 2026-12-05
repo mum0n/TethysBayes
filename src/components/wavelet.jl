@@ -168,8 +168,7 @@ function get_updates(
         let
             $(common_basis_code)
             diag_D = $(p_names.sigma) ./ sqrt.(hyper.L .+ M.noise)
-            # Zero every null direction: the count depends on the spectrum, and a
-            # disconnected graph has more than one. See _zero_null_modes!.
+            # Deflate all zero-eigenvalue modes identified from the precision spectrum.
             _zero_null_modes!(diag_D, hyper.L)
             coeffs = hyper.U * (diag_D .* $(p_names.innovations))
             $(p_names.latent_field) = B_wavelet * coeffs
@@ -250,10 +249,7 @@ function get_effects(
         length_scale_name = _find_parameter(p_names, string(p_names_k.length_scale), k, is_multivariate_model)
         innovations_name = _find_parameter(p_names, string(p_names_k.innovations), k, is_multivariate_model)
 
-        # Only `sigma` is pinnable here: `length_scale` is
-        # `Union{Distribution, Vector{<:Distribution}}` and `innovations` is always sampled,
-        # so neither can carry a fixed value. A pinned `sigma` is not a chain parameter, so
-        # resolve it with the constant fallback rather than reading it by name.
+        # Resolve sigma samples from the chain or a fixed constant.
         sigma_samples_cpu = _resolve_hyper_samples(
             chain, p_names, p_names_k.sigma, m.sigma, k, is_multivariate_model, n_samples)
 
@@ -274,7 +270,7 @@ function get_effects(
 
         # --- Sample-wise Reconstruction ---
         for i in 1:n_samples
-            # 1. Generate basis matrix on CPU
+            # Generate basis matrix on CPU
             current_ls_cpu = length_scale_dim > 1 ? ls_samples_cpu[i, :] : ls_samples_cpu[i, 1]
             B_wavelet_i_cpu = TethysBayes_tensor_product_wavelet_basis(
                 coords_full_cpu, nbins_per_dim, m.family, current_ls_cpu
@@ -283,14 +279,13 @@ function get_effects(
             innov_i_cpu = innovations_samples_cpu[i, :]
             sigma_i_cpu = sigma_samples_cpu[i]
             
-            # 3. Reconstruct coefficients on CPU
+            # Reconstruct coefficients on CPU
             local coeffs_cpu
             if m.method == :spectral
                 U = hyper.U
                 L = hyper.L
                 diag_D = sigma_i_cpu ./ sqrt.(L .+ noise)
-                # Zero every null direction: the count depends on the spectrum, and a
-                # disconnected graph has more than one. See _zero_null_modes!.
+                # Deflate all zero-eigenvalue modes identified from the precision spectrum.
                 _zero_null_modes!(diag_D, L)
                 coeffs_cpu = U * (diag_D .* innov_i_cpu)
             else # :cholesky or :cholesky_sparse
@@ -300,7 +295,7 @@ function get_effects(
                 coeffs_cpu = sigma_i_cpu .* coeffs_centered
             end
             
-            # 4. Compute effect for this sample on CPU
+            # Compute effect for this sample on CPU
             effect_k_cpu[:, i] = B_wavelet_i_cpu * coeffs_cpu
         end
         

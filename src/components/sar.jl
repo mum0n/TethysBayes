@@ -288,9 +288,7 @@ function get_effects(
         p_names_k = generate_full_variable_names(spec, M.model_arch, k)
         
         rho_name = _find_parameter(p_names, string(p_names_k.rho), k, is_multivariate_model)
-        # Only `sigma` is pinnable here: `rho` is `Distribution`-only, so it must come from
-        # the chain. A pinned `sigma` is not a chain parameter, so resolve it with the
-        # constant fallback rather than reading it by name.
+        # Resolve sigma samples from the chain or a fixed constant.
         sigma_samples = _resolve_hyper_samples(
             chain, p_names, p_names_k.sigma, m.sigma, k, is_multivariate_model, n_samples)
 

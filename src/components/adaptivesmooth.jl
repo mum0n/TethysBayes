@@ -1,64 +1,57 @@
 """
     AdaptiveSmooth <: ComponentModel
 
-A component for non-linear smoothing that learns a transformation of the input
-coordinates before applying a basis expansion. It uses a simple one-hidden-layer
-multi-layer perceptron (MLP) to warp the coordinate space, allowing the model to
-capture complex, non-stationary patterns that would be missed by standard smoothers.
-
-# Version
-v1.0.0
+A component for non-linear coordinate smoothing that applies a one-hidden-layer
+multi-layer perceptron (MLP) transformation to the input coordinates prior to a
+linear basis expansion.
 
 # Mathematical Summary
-The component models a function \$f(x)\$ by first transforming the input coordinates
-\$x\$ through a non-linear warping function \$g(x)\$, and then applying a linear basis
-expansion in the warped space.
+The component models a function \$f(x)\$ by transforming the input coordinates
+\$x\$ through a non-linear warping function \$g(x)\$ and evaluating a linear basis
+expansion in the transformed space:
 
-1.  **Warping Function (MLP)**: The input coordinates \$x \\in \\mathbb{R}^{D_{in}}\$
-    are passed through a single hidden layer with a `tanh` activation function:
-    \$h = \\tanh(x W_1 + b_1)\$
-    where \$W_1 \\in \\mathbb{R}^{D_{in} \\times D_{hidden}}\$ and
-    \$b_1 \\in \\mathbb{R}^{D_{hidden}}\$ are learned weights and biases.
-
-2.  **Adaptive Basis Construction**: The output of the hidden layer, \$h\$, is then
-    projected onto a set of \$N_{bins}\$ adaptive basis functions via a second weight
-    matrix \$W_2 \\in \\mathbb{R}^{D_{hidden} \\times N_{bins}}\$:
-    \$B_{adaptive} = h W_2\$
-
-3.  **Final Effect**: The final smooth effect is a linear combination of these
-    adaptive basis functions, with coefficients \$\\beta\$ scaled by a standard
-    deviation \$\\sigma\$:
-    \$f(x) = B_{adaptive} \\cdot (\\beta \\sigma)\$
-    where the prior on \$\\beta\$ depends on the chosen method.
+- **Warping Function (MLP)**: The input coordinates \$x \\in \\mathbb{R}^{D_{in}}\$
+  are mapped through a hidden layer with a `tanh` activation function:
+  \$h = \\tanh(x W_1 + b_1)\$
+  where \$W_1 \\in \\mathbb{R}^{D_{in} \\times D_{hidden}}\$ and
+  \$b_1 \\in \\mathbb{R}^{D_{hidden}}\$ are weights and biases.
+- **Adaptive Basis Construction**: The hidden layer output \$h\$ is projected onto
+  \$N_{bins}\$ basis functions via a second weight matrix
+  \$W_2 \\in \\mathbb{R}^{D_{hidden} \\times N_{bins}}\$:
+  \$B_{adaptive} = h W_2\$
+- **Linear Combination**: The smooth effect is a linear combination of the
+  adaptive basis functions with coefficients \$\\beta\$ scaled by a standard
+  deviation \$\\sigma\$:
+  \$f(x) = B_{adaptive} \\cdot (\\beta \\sigma)\$
+  where the prior on \$\\beta\$ is determined by `method`.
 
 # Computational Methods
-- `:noncentered` (Default, AD-friendly): A non-centered parameterization where
-  coefficients are sampled from a standard normal and scaled by `sigma`. Recommended
-  for gradient-based samplers.
-- `:centered` (Didactic, Not AD-friendly): A centered parameterization where
-  coefficients are sampled directly from `N(0, sigma^2)`. This can be less efficient
-  for MCMC and is not AD-friendly for the `MvNormal` sampling.
-- `:rw2_penalty` (AD-friendly): Imposes a second-order random walk penalty on the
-  basis coefficients, encouraging a smoother final effect. Uses spectral decomposition
-  for AD-friendliness.
+- `:noncentered` (default): Non-centered parameterization where coefficients are
+  drawn from a standard normal distribution and scaled by `sigma`.
+- `:centered`: Centered parameterization where coefficients are drawn directly
+  from `N(0, sigma^2)`.
+- `:rw2_penalty`: Imposes a second-order random walk penalty on the basis
+  coefficients via spectral decomposition of the RW2 precision matrix.
+- `:marginalized`: Integrates out the basis weights analytically using the
+  Woodbury matrix identity.
 
 # Inputs
 - **Required**:
   - One or more coordinate variables (e.g., `x`, `y`) passed to `random()`.
 - **Optional (in `random()` call)**:
-  - `hidden_dim`: `Int`, number of neurons in the MLP hidden layer. Default: `10`.
-  - `nbins`: `Int`, number of adaptive basis functions to generate. Default: `20`.
+  - `hidden_dim`: `Int`, number of units in the MLP hidden layer. Default: `10`.
+  - `nbins`: `Int`, number of adaptive basis functions. Default: `20`.
   - `sigma`: `UnivariateDistribution`, prior for the standard deviation of the basis
-    function coefficients. Default: `Exponential(1.0)`.
-  - `method`: `Symbol`, computational method (`:noncentered`, `:centered`, `:rw2_penalty`).
-    Default: `:noncentered`.
+    coefficients. Default: `Exponential(1.0)`.
+  - `method`: `Symbol`, computational method (`:noncentered`, `:centered`,
+    `:rw2_penalty`, `:marginalized`). Default: `:noncentered`.
 
 # Outputs (Parameter Names)
 - `rff_weights_1_<key>`: `Matrix{Float64}`, MLP input weights.
 - `rff_offsets_1_<key>`: `Vector{Float64}`, MLP hidden biases.
 - `rff_weights_2_<key>`: `Matrix{Float64}`, MLP output weights.
 - `sigma_<key>`: `Float64`, standard deviation of basis coefficients.
-- `innovations_<key>`: `Vector{Float64}`, raw innovations for basis coefficients (for
+- `innovations_<key>`: `Vector{Float64}`, unscaled basis innovations (for
   `:noncentered` and `:rw2_penalty`).
 - `latent_<key>`: `Vector{Float64}`, basis coefficients (for `:centered`).
 
@@ -362,13 +355,7 @@ function get_effects(
             H = tanh.((coords_full * rff_weights_1) .+ rff_offsets_1')
             B_adaptive = H * rff_weights_2
             
-            # Reconstruct coefficients based on the sampling method. These three
-            # branches were previously stubs: they resolved a chain parameter name and then
-            # fell through without ever assigning `coeffs`, so `B_adaptive * coeffs` raised
-            # `UndefVarError: coeffs`. That was masked while the pinned-`sigma` guard above
-            # bailed out to a zero matrix for every model reaching this point. Each formula
-            # below mirrors the corresponding generated-model branch, so reconstruction
-            # reproduces what the model actually sampled.
+            # Reconstruct coefficients according to the sampling parameterization.
             local coeffs
             if m.method == :centered
                 # generated: coeffs = latent_field .* sigma

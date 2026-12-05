@@ -73,11 +73,7 @@ COMPONENT_TYPE_REGISTRY[:svar] = SVAR
 COMPONENT_CONSTRUCTORS[:svar] = (p, params) -> begin
     raw_rho = get(params, :rho_model, get(params, :model, :icar))
     rho_m = raw_rho === :svar ? :icar : raw_rho
-    # `precision_field_scale` is `UnivariateDistribution`-only, so it must NOT be fed a pinned
-    # `sigma`. The previous fallback used `p.sigma` for it, so pinning `sigma=1.0` produced
-    # `MethodError: Cannot convert an object of type Float64 to a value of type
-    # UnivariateDistribution` and the component could not be built at all. A pinned sigma
-    # populates `sigma` only; this field keeps its own prior.
+    # Keep precision_field_scale as a proper prior distribution independent of pinned sigma.
     p_rho_sigma = hasproperty(p, :precision_field_scale) ? p.precision_field_scale :
         Exponential(0.5)
     p_rho_rho = hasproperty(p, :precision_field_mixing) ? p.precision_field_mixing : nothing
@@ -91,20 +87,7 @@ COMPONENT_CONSTRUCTORS[:svar] = (p, params) -> begin
     )
 end
 
-# `spacetime` was a bare alias for `svar` -- `COMPONENT_CONSTRUCTORS[:spacetime]` was
-# assigned the same closure, and both registry entries pointed at the same `SVAR` struct, so
-# it was never a distinct space-time model. It is REMOVED. Two reasons:
-#
-#   * the DSL already expresses a space-time structure the current way, as a Kronecker
-#     product of a spatial and a temporal random effect:
-#         random(s_idx, model=icar, sigma=1.0) ⊗ random(t_idx, model=ar1, sigma=1.0)
-#     which builds a separable `ICAR`-by-`AR1` structure the user chooses and can vary
-#     independently, whereas the alias bundled both penalties into one component;
-#   * it left `svar` reachable under two names, which is how the two drifted apart in the
-#     first place.
-#
-# A constructor is retained purely to fail with guidance rather than a bare "unknown model".
-# It is deliberately NOT in `COMPONENT_TYPE_REGISTRY`, so `spacetime` is no longer a component.
+# Deprecated `spacetime` constructor redirects users to `svar` or Kronecker composition.
 COMPONENT_CONSTRUCTORS[:spacetime] = (p, params) -> throw(ArgumentError(
     "`model=spacetime` has been removed; it was only ever an alias for `model=svar`. Use " *
     "`model=svar` for a single-factor spatial autoregressive field, or express a " *
@@ -112,20 +95,15 @@ COMPONENT_CONSTRUCTORS[:spacetime] = (p, params) -> throw(ArgumentError(
     "e.g. `random(s_idx, model=icar, sigma=1.0) ⊗ random(t_idx, model=ar1, sigma=1.0)`."
 ))
 
-# NOTE: `:spacetime` survives as a STRUCTURE kind, not a component name. `svar`,
-# `tensorproductsmooth` and `dynamics` all map to it, and the assembly, reconstruction and
-# plotting code branches on `structure == :spacetime`. Only the component alias is gone.
 MODEL_TO_STRUCTURE_MAP[:svar] = :spacetime
 
 function get_precomputes(m::SVAR, M::NamedTuple, mod_data::Dict)::NamedTuple
-    # Validation moved from get_datastructures!
     variables = mod_data[:variables]
     if length(variables) < 2 && (isnothing(get(M, :s_N, nothing)) || isnothing(get(M, :t_N, nothing)))
         error("SVAR requires a spatial and a temporal variable, e.g., `random(s, t, model=svar)`.")
     end
 
-    # The processor is now responsible for creating s_idx, t_idx, s_N, t_N.
-    # We just need to get them from the main config M.
+    # Retrieve s_N and t_N from the main configuration M.
     s_N = get(M, :s_N, nothing)
     t_N = get(M, :t_N, nothing)
     if isnothing(s_N) || isnothing(t_N)
@@ -210,11 +188,11 @@ function get_updates(
     return """
         # --- SVAR Component: $(key) ($(m.method)) ---
         let
-            # 1. Reconstruct the spatially-varying AR(1) coefficient `rho`.
+            # Reconstruct the spatially-varying AR(1) coefficient `rho`.
             $(rho_recon_code)
             local rho_s = tanh.(rho_field) # Constrain rho to (-1, 1)
 
-            # 2. Evolve the SVAR state-space.
+            # Evolve the SVAR state-space.
             local latent_st = zeros(eltype(rho_s), M.s_N, M.t_N)
             local innovations_grid = reshape($(p_names.innovations), M.s_N, M.t_N)
             
@@ -225,10 +203,10 @@ function get_updates(
                   innovations_grid[:, t]
             end
             
-            # 3. Map the 2D latent field back to the 1D observation vector.
+            # Map the 2D latent field back to the 1D observation vector.
             $(p_names.latent_field) = [latent_st[M.s_idx[i], M.t_idx[i]] for i in 1:M.y_N]
 
-            # 4. Add the effect to the linear predictor.
+            # Add the effect to the linear predictor.
             $(eta_target) = $(eta_target) .+ $(p_names.latent_field)
         end
     """

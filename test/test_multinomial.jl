@@ -8,7 +8,7 @@ end
 
 @testset "Multinomial, Categorical & Dirichlet Formulations" begin
     # --------------------------------------------------------------------------
-    # 1. Wide-Count Multinomial Model
+    # Wide-Count Multinomial Model
     # --------------------------------------------------------------------------
     @testset "Wide-Count Multinomial Model" begin
         N_wide = 20
@@ -45,7 +45,7 @@ end
     end
 
     # --------------------------------------------------------------------------
-    # 2. Long-Categorical Factor Model with Custom Reference Category
+    # Long-Categorical Factor Model with Custom Reference Category
     # --------------------------------------------------------------------------
     @testset "Long-Categorical Factor Model with Custom Reference" begin
         cats = ["cod", "haddock", "halibut"]
@@ -76,7 +76,7 @@ end
     end
 
     # --------------------------------------------------------------------------
-    # 3. Dirichlet-Multinomial Model with Dispersion
+    # Dirichlet-Multinomial Model with Dispersion
     # --------------------------------------------------------------------------
     @testset "Dirichlet-Multinomial Model with Dispersion" begin
         N_wide = 20
@@ -102,7 +102,7 @@ end
     end
 
     # --------------------------------------------------------------------------
-    # 4. Dirichlet Compositional Proportions Model
+    # Dirichlet Compositional Proportions Model
     # --------------------------------------------------------------------------
     @testset "Dirichlet Compositional Proportions Model" begin
         raw_mat = rand(Gamma(2.0, 1.0), 20, 3)

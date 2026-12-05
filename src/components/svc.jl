@@ -24,7 +24,7 @@ For example, if the inner model is an ICAR process, then the prior on \$\\boldsy
 # Computational Methods
 The `SVC` component does not have its own methods. The computational method is
 determined by the `method` parameter of the inner spatial model. For example, to
-use a spectral decomposition for the spatially varying coefficient, you would specify:
+use a spectral decomposition for the spatially varying coefficient, specify:
 `... |> random(s_idx, model=icar, method=:spectral)`
 
 # Inputs
@@ -108,9 +108,7 @@ function get_priors(
     # Generate the code for the inner model's priors
     inner_priors_code = get_priors(m.model, inner_spec, arch, outcome_idx, M)
     
-    # The generated code will try to access `spec_registry[:..._inner].hyper`.
-    # The correct path is `spec_registry[:...].hyper.inner_precomputes`.
-    # We perform a string replacement to fix this.
+    # Redirect `spec_registry[:..._inner].hyper` to `spec_registry[:...].hyper.inner_precomputes`.
     incorrect_access = "spec_registry[:$(inner_spec_key)].hyper"
     correct_access = "spec_registry[:$(spec.key)].hyper.inner_precomputes"
     
@@ -205,7 +203,7 @@ function get_effects(
     cov_data_full_cpu = if is_intercept
         ones(Float64, size(inner_effects_result.structured[1], 1))
     else
-        # The data in M.data might be a CuArray, so we need to bring it to the CPU with Array().
+        # Convert M.data column to a CPU Array.
         train_data = Array(M.data[!, cov_var])
         if !isnothing(PS)
             if hasproperty(PS.data, cov_var)

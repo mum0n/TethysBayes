@@ -47,7 +47,7 @@ run_model = false
 
 # ╔═╡ 10000000-0000-0000-0000-000000000003
 md"""
-## 1. Forward simulation (`TethysPop`)
+## Forward simulation (`TethysPop`)
 """
 
 # ╔═╡ 10000000-0000-0000-0000-000000000004
@@ -62,12 +62,13 @@ begin
     plot!(years, res.numbers, label="Numbers N_t", lw=2)
     plot!(years, res.catches_biomass, label="Catch Y_t", lw=2)
     plot!(years, res.recruits_biomass, label="Recruitment wk R_t", lw=2)
-    xlabel!("Year"); ylabel!("Biomass / numbers")
+    xlabel!("Year")
+    ylabel!("Biomass / numbers")
 end
 
 # ╔═╡ 10000000-0000-0000-0000-000000000005
 md"""
-## 2. Bayesian inference (`TethysPop`)
+## Bayesian inference (`TethysPop`)
 """
 
 # ╔═╡ 10000000-0000-0000-0000-000000000006
@@ -80,7 +81,7 @@ end
 
 # ╔═╡ 10000000-0000-0000-0000-000000000007
 md"""
-## 3. Equivalent implementation on `TethysBayes`
+## Equivalent implementation on `TethysBayes`
 """
 
 # ╔═╡ 10000000-0000-0000-0000-000000000008
@@ -97,12 +98,12 @@ end
 
 # ╔═╡ 10000000-0000-0000-0000-000000000009
 md"""
-## 4. Comparison
+## Comparison
 """
 
 # ╔═╡ 40000000-0000-0000-0000-000000000001
 md"""
-## 5. Hybrid: TethysPop model + TethysBayes sampling/posterior handling
+## Hybrid: TethysPop model + TethysBayes sampling/posterior handling
 """
 
 # ╔═╡ 40000000-0000-0000-0000-000000000002
@@ -119,8 +120,8 @@ end
 
 # ╔═╡ 50000000-0000-0000-0000-000000000001
 md"""
-## 6. Hybrid `@tbm` model
-note: simple linear regression baseline (see section 8 for the dynamics-based version).
+## Hybrid `@tbm` model
+note: simple linear regression baseline (see the dynamics-based version below).
 """
 
 # ╔═╡ 50000000-0000-0000-0000-000000000002
@@ -141,7 +142,7 @@ end
 
 # ╔═╡ 60000000-0000-0000-0000-000000000001
 md"""
-## 7. Custom() escape hatch: TethysPop model inside @tbm
+## Custom() escape hatch: TethysPop model inside @tbm
 """
 
 # ╔═╡ 60000000-0000-0000-0000-000000000002
@@ -183,18 +184,18 @@ Notes:
 - No `@model` stripping tool exists in TethysBayes; authoring the fragment directly is the
   recommended path.
 - Parameter names inside the fragment must not collide with other components.
-- Add `params = Dict(:cfg => cfg, :reconstruct_func => my_reconstruct_func)` if you
-  need custom posterior reconstruction.
+- Add `params = Dict(:cfg => cfg, :reconstruct_func => my_reconstruct_func)` when
+  custom posterior reconstruction is required.
 """
 
 # ╔═╡ 70000000-0000-0000-0000-000000000001
 md"""
-## 8. Biomass dynamics via `dynamics()` component in `@tbm`
+## Biomass dynamics via `dynamics()` component in `@tbm`
 """
 
 # ╔═╡ 70000000-0000-0000-0000-000000000002
 md"""
-The `dynamics()` component (docs §5.5) supports `model="logistic"` for simple
+The `dynamics()` component supports `model="logistic"` for
 biomass dynamics: $N_{t+1} = N_t + r N_t (1 - N_t/K) - C_t$.
 """
 
@@ -226,13 +227,13 @@ end
 
 # ╔═╡ 70000000-0000-0000-0000-000000000004
 md"""
-## 9. Biomass dynamics via `TethysPop` (bayesian_logistic_discrete)
+## Biomass dynamics via `TethysPop` (bayesian_logistic_discrete)
 """
 
 # ╔═╡ 70000000-0000-0000-0000-000000000005
 md"""
 `TethysPop.bayesian_logistic_discrete` implements a Schaefer surplus production
-model. We wrap it in `@tbm` via `custom()` using `@code_string`.
+model, wrapped in `@tbm` via `custom()` using `@code_string`.
 """
 
 # ╔═╡ 70000000-0000-0000-0000-000000000006
@@ -266,12 +267,12 @@ end
 
 # ╔═╡ 70000000-0000-0000-0000-000000000007
 md"""
-## 10. Delay-difference via `dynamics()` component in `@tbm`
+## Delay-difference via `dynamics()` component in `@tbm`
 """
 
 # ╔═╡ 70000000-0000-0000-0000-000000000008
 md"""
-The `dynamics()` component (docs §5.5) supports `model="delay_difference"` directly
+The `dynamics()` component supports `model="delay_difference"` directly
 inside `@tbm`, using `s_idx`/`t_idx` and a spatial adjacency matrix `W`.
 """
 
@@ -304,14 +305,14 @@ end
 
 # ╔═╡ 70000000-0000-0000-0000-000000000010
 md"""
-## 11. Delay-difference via `custom()` + `@code_string` (CodeTracking)
+## Delay-difference via `custom()` + `@code_string` (CodeTracking)
 """
 
 # ╔═╡ 70000000-0000-0000-0000-000000000011
 md"""
-`CodeTracking.@code_string` extracts the source text of a function at runtime.
-We use it to pull the body of `TethysPop.bayesian_delay_difference_model`
-and inject it via `custom()`.
+`CodeTracking.@code_string` extracts the source text of a function at runtime,
+allowing the body of `TethysPop.bayesian_delay_difference_model`
+to be injected via `custom()`.
 """
 
 # ╔═╡ 70000000-0000-0000-0000-000000000012

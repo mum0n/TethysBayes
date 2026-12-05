@@ -1,51 +1,41 @@
 """
     ICAR <: ComponentModel
 
-A component for an Intrinsic Conditional Autoregressive (ICAR) model, also known as
-a Besag model. This is a fundamental model for spatial data on a lattice or graph,
-where the value at a location is assumed to be conditionally dependent on the
-average of its neighbors.
-
-# Version
-v1.0.0
+Intrinsic Conditional Autoregressive (ICAR) spatial component model for areal or
+graph-indexed data.
 
 # Mathematical Summary
-The ICAR model defines a Gaussian Markov Random Field (GMRF) with a singular
-precision matrix (the graph Laplacian), making it an "intrinsic" GMRF. The
-conditional distribution of the spatial effect \$\\phi_i\$ at location \$i\$, given all
-other locations, is:
-\$\\phi_i | \\phi_{j \\ne i} \\sim \\mathcal{N}\\left( \\frac{1}{d_i} \\sum_{j \\sim i}
-  \\phi_j, \\frac{\\sigma^2}{d_i} \\right)\$
-where \$j \\sim i\$ denotes that \$j\$ is a neighbor of \$i\$, and \$d_i\$ is the number of
-neighbors.
+The ICAR model specifies an intrinsic Gaussian Markov Random Field (GMRF) whose full
+conditional distribution at node \$i\$ given all other nodes is:
+\$\\phi_i \\mid \\phi_{j \\ne i} \\sim \\mathcal{N}\\left( \\frac{1}{d_i} \\sum_{j \\sim i} \\phi_j, \\frac{\\sigma^2}{d_i} \\right)\$
+where \$j \\sim i\$ indicates adjacency and \$d_i\$ is the degree of node \$i\$.
 
-The joint precision matrix is the graph Laplacian, \$Q = D - W\$, where \$D\$ is the
-diagonal degree matrix and \$W\$ is the adjacency matrix. Because \$Q\$ is
-rank-deficient (its rows sum to zero), a sum-to-zero constraint
-(\$\\sum_i \\phi_i = 0\$) is imposed on the latent field to ensure identifiability
-from the global intercept.
+The joint precision matrix is the graph Laplacian \$Q = D - W\$, where \$D\$ is the
+diagonal degree matrix and \$W\$ is the symmetric adjacency matrix. Because \$Q\$ is
+singular with null space spanned by the constant vector on each connected component,
+a sum-to-zero constraint (\$\\sum_i \\phi_i = 0\$) is imposed for identifiability with
+respect to the global intercept.
 
 # Computational Methods
-- `:spectral` (Default, AD-friendly): Regularizes coefficients using a spectral
-  decomposition of the precision matrix. Recommended for gradient-based samplers.
-- `:cholesky` (AD-friendly): Uses a pre-computed dense Cholesky factorization.
-- `:cholesky_sparse` (Didactic, Not AD-friendly): Uses sparse Cholesky factorization,
-  which is not compatible with most AD backends.
+- `:spectral` (default): Spectral decomposition of the scaled precision matrix.
+- `:cholesky`: Precomputed dense Cholesky factorization of the regularized precision matrix.
+- `:cholesky_sparse`: Sparse Cholesky factorization of the regularized precision matrix.
+- `:marginalized`: Exact analytical marginalization of the spatial latent field.
 
 # Inputs
 - **Required**:
   - A spatial index variable (e.g., `s_idx`) passed to `random()`.
   - An adjacency matrix `W` passed as a keyword argument to `@tbm`.
 - **Optional (in `random()` call)**:
-  - `sigma`: `UnivariateDistribution`, prior for the standard deviation of the
-    ICAR effect. Default: `Exponential(1.0)`.
-  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`, `:cholesky_sparse`).
-    Default: `:spectral`.
+  - `sigma`: `UnivariateDistribution` or `Real`, prior or fixed value for the standard
+    deviation of the ICAR effect. Default: `Exponential(1.0)`.
+  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`,
+    `:cholesky_sparse`, `:marginalized`). Default: `:spectral`.
 
 # Outputs (Parameter Names)
-- `sigma_<key>`: The standard deviation of the ICAR effect.
-- `innovations_<key>`: The raw standard normal innovations for the effect.
-- `latent_<key>`: The reconstructed latent spatial field.
+- `sigma_<key>`: Standard deviation of the ICAR effect.
+- `innovations_<key>`: Standard normal innovations for the spatial field.
+- `latent_<key>`: Reconstructed latent spatial field.
 
 # Key References
 - Besag, J. (1974). Spatial interaction and the statistical analysis of lattice
@@ -53,7 +43,6 @@ from the global intercept.
   36(2), 192-225.
 - Rue, H., & Held, L. (2005). *Gaussian Markov Random Fields: Theory and
   Applications*. CRC Press.
-- Wikipedia: Conditional autoregressive model
 """
 struct ICAR <: ComponentModel
     sigma::Union{Distribution, Real}

@@ -1,53 +1,46 @@
 """
     Leroux <: ComponentModel
 
-A component for a Leroux model, which is a proper Conditional Autoregressive (CAR)
-model. It defines spatial correlation as a convex combination of a spatially
-structured (ICAR) component and an unstructured (IID) component, controlled by a
-single mixing parameter, `rho`.
-
-# Version
-v1.0.0
+Leroux proper Conditional Autoregressive (CAR) spatial component model, defining the
+precision matrix as a convex combination of an unstructured (identity) and a spatially
+structured (ICAR Laplacian) precision matrix.
 
 # Mathematical Summary
-The Leroux model is a proper CAR model, meaning its precision matrix is always
-positive definite. It defines the precision matrix \$\\mathbf{Q}\$ as a convex
-combination of an identity matrix \$\\mathbf{I}\$ and a scaled ICAR precision matrix
-\$\\mathbf{Q}^*\$ (where \$\\mathbf{Q}^* = D - W\$):
-\$\\mathbf{Q} = (1-\\rho)\\mathbf{I} + \\rho\\mathbf{Q}^*\$
-This structure allows the model to smoothly interpolate between unstructured random
-effects (\$\\rho=0\$) and a fully structured ICAR model (\$\\rho=1\$), providing a
-flexible way to model spatial autocorrelation.
+The Leroux model specifies a proper Gaussian Markov Random Field whose unscaled
+precision matrix \$\\mathbf{Q}\$ is a convex combination of the identity matrix \$\\mathbf{I}\$
+and the scaled ICAR Laplacian \$\\mathbf{Q}^* = D - W\$:
+\$\\mathbf{Q} = (1 - \\rho)\\mathbf{I} + \\rho\\mathbf{Q}^*\$
+where \$\\rho \\in [0, 1]\$ is a spatial mixing parameter. The model reduces to independent
+random effects at \$\\rho = 0\$ and to the intrinsic CAR model as \$\\rho \\to 1\$.
 
 # Computational Methods
-- `:spectral` (Default, AD-friendly): Regularizes coefficients using a spectral
-  decomposition of the ICAR precision matrix. Recommended for gradient-based samplers.
-- `:cholesky` (AD-friendly): Uses a dense Cholesky factorization of the
-  full Leroux precision matrix, computed on-the-fly.
-- `:cholesky_sparse` (Didactic, Not AD-friendly): Uses sparse Cholesky factorization,
-  computed on-the-fly.
+- `:spectral` (default): Spectral decomposition of the ICAR Laplacian \$\\mathbf{Q}^*\$,
+  evaluating the shifted eigenvalues \$(1 - \\rho) + \\rho \\lambda_i\$ in \$O(S)\$ per step.
+- `:cholesky`: Dense Cholesky factorization of \$\\mathbf{Q}\$ at each MCMC step.
+- `:cholesky_sparse`: Sparse Cholesky factorization of \$\\mathbf{Q}\$ at each MCMC step.
+- `:marginalized`: Exact analytical marginalization of the spatial field.
 
 # Inputs
 - **Required**:
   - A spatial index variable (e.g., `region`) passed to `random()`.
   - An adjacency matrix `W` passed as a keyword argument to `@tbm`.
 - **Optional (in `random()` call)**:
-  - `rho`: A `UnivariateDistribution` for the prior on the mixing parameter. Default: `Beta(1,1)`.
-  - `sigma`: A `UnivariateDistribution` for the prior on the overall standard deviation.
-    Default: `Exponential(1.0)`.
-  - `method`: `Symbol`, specifying the computational method. Default: `:spectral`.
+  - `rho`: `UnivariateDistribution`, prior for the mixing parameter. Default: `Beta(1, 1)`.
+  - `sigma`: `UnivariateDistribution` or `Real`, prior or fixed value for the overall
+    standard deviation. Default: `Exponential(1.0)`.
+  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`,
+    `:cholesky_sparse`, `:marginalized`). Default: `:spectral`.
 
 # Outputs (Parameter Names)
-- `sigma_<key>`: The overall marginal standard deviation.
-- `rho_<key>`: The mixing parameter.
-- `innovations_<key>`: The raw standard normal innovations for the effect.
-- `latent_<key>`: The reconstructed latent spatial field.
+- `sigma_<key>`: Overall marginal standard deviation.
+- `rho_<key>`: Spatial autocorrelation mixing parameter.
+- `innovations_<key>`: Standard normal innovations for the spatial field.
+- `latent_<key>`: Reconstructed latent spatial field.
 
 # Key References
 - Leroux, B. G., Lei, X., & Breslow, N. (2000). Estimation of disease rates in
   small areas: a new mixed model for spatial dependence. In *Statistical models
   in epidemiology, the environment, and clinical trials* (pp. 179-191). Springer.
-- Wikipedia: Conditional autoregressive model
 """
 struct Leroux <: ComponentModel
     rho::UnivariateDistribution

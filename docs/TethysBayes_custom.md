@@ -1,34 +1,34 @@
 ---
-title: "Custom Components & Non-Linear Spatial Epidemiological Modeling in TethysBayes"
+title: "Custom Components and Non-Linear Spatial Epidemiological Modeling in TethysBayes"
 format: html
 ---
 
-# Custom Components & Non-Linear Spatial Epidemiological Modeling in TethysBayes
+# Custom Components and Non-Linear Spatial Epidemiological Modeling in TethysBayes
 
-## 1. Introduction & Overview
+## Introduction and Overview
 
-While `TethysBayes` provides 45+ built-in statistical components (GMRFs, Gaussian processes, splines, autoregressive time series), complex real-world systems often require **domain-specific mechanistic processes**. In epidemiology, ecology, and environmental science, observations are frequently governed by coupled non-linear differential or difference equations, such as epidemic compartmental models (SIR, SEIR, SEIRS).
+Alongside its built-in statistical components (GMRFs, Gaussian processes, splines, and autoregressive time series), `TethysBayes` supports domain-specific mechanistic processes. In epidemiology, ecology, and environmental science, observations are frequently governed by coupled non-linear differential or difference equations, such as compartmental epidemic models (SIR, SEIR, SEIRS).
 
-The `TethysBayes` framework provides two complementary avenues for implementing custom logic:
+The `TethysBayes` framework provides two pathways for implementing custom latent dynamics:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────────────┐
-│                           Custom Modeling Pathways in TethysBayes                              │
+│                           Custom Modeling Pathways in TethysBayes                       │
 ├───────────────────────────────────────────┬─────────────────────────────────────────────┤
-│  Pathway A: The custom() Formula Module   │  Pathway B: First-Class ComponentModel Type │
+│  Pathway A: The custom() Formula Module   │  Pathway B: ComponentModel Subtype          │
 ├───────────────────────────────────────────┼─────────────────────────────────────────────┤
-│  - Quick prototyping & ad-hoc experiments │  - Reusable, production-grade extensions    │
-│  - Raw Turing.jl code fragment injection  │  - Formal 4-method interface contract       │
-│  - Optional custom reconstruct_func       │  - Full ParamRegistry & type safety         │
-│  - Embedded directly inside @tbm(...)    │  - Registered in COMPONENT_TYPE_REGISTRY    │
+│  - Prototyping and ad-hoc specifications  │  - Reusable library extensions              │
+│  - Raw Turing.jl code fragment injection  │  - Four-method interface contract           │
+│  - Optional custom reconstruct_func       │  - ParamRegistry integration and dispatch   │
+│  - Embedded directly inside @tbm(...)     │  - Registered in COMPONENT_TYPE_REGISTRY    │
 └───────────────────────────────────────────┴─────────────────────────────────────────────┘
 ```
 
-This guide details both approaches using a comprehensive real-world example: **Spatial SEIR (Susceptible-Exposed-Infectious-Recovered) Disease Dynamics on a Spatial Graph**.
+This guide illustrates both pathways using a spatial Susceptible-Exposed-Infectious-Recovered (SEIR) compartmental model evolving on a spatial graph.
 
 ---
 
-## 2. Mathematical Formulation: Spatial SEIR Disease Dynamics
+## Mathematical Formulation: Spatial SEIR Disease Dynamics
 
 Consider an infectious disease propagating across $S$ interconnected spatial regions over $T$ discrete time steps ($t \in 1, \dots, T$).
 
@@ -46,49 +46,49 @@ Consider an infectious disease propagating across $S$ interconnected spatial reg
                                                                       └──────────────┘
 ```
 
-### 2.1. State Variables & Spatial Force of Infection
+### State Variables and Spatial Force of Infection
 
-For each region $s \in \{1, \dots, S\}$ with population $N_s$:
+For each region $s \in \{1, \dots, S\}$ with constant population size $N_s$:
 - $S_{s, t}$: Susceptible individuals
-- $E_{s, t}$: Exposed individuals (infected but not yet infectious, incubation period)
-- $I_{s, t}$: Infectious individuals (transmitting disease)
-- $R_{s, t}$: Recovered / immune individuals
-- Population conservation: $N_s = S_{s, t} + E_{s, t} + I_{s, t} + R_{s, t}$
+- $E_{s, t}$: Exposed individuals (infected but not yet infectious during the latent incubation period)
+- $I_{s, t}$: Infectious individuals capable of transmitting the pathogen
+- $R_{s, t}$: Recovered and immune individuals
+- Conservation of population within each region: $N_s = S_{s, t} + E_{s, t} + I_{s, t} + R_{s, t}$
 
-The **spatial force of infection** $\lambda_{s, t-1}$ acting upon susceptible individuals in region $s$ combines within-region contact transmission and geographic spillover from adjacent regions via the row-standardized spatial weights matrix $W_{\text{std}}$:
+The **spatial force of infection** $\lambda_{s, t-1}$ acting upon susceptible individuals in region $s$ combines within-region frequency-dependent transmission and geographic spillover from adjacent regions via the row-standardized spatial weights matrix $W_{\text{std}}$:
 
 $$
 \lambda_{s, t-1} = \beta_{\text{local}} \cdot \frac{I_{s, t-1}}{N_s} + \beta_{\text{spatial}} \sum_{j=1}^S W_{\text{std}, sj} \cdot \frac{I_{j, t-1}}{N_j}
 $$
 
 where:
-- $\beta_{\text{local}} > 0$: Transmission rate within the host region.
-- $\beta_{\text{spatial}} \ge 0$: Cross-border spatial transmission rate driven by inter-district mobility.
-- $W_{\text{std}, sj} = W_{sj} / \sum_k W_{sk}$: Row-standardized neighborhood connectivity.
+- $\beta_{\text{local}} > 0$: Effective transmission rate within the host region.
+- $\beta_{\text{spatial}} \ge 0$: Cross-border spatial transmission rate mediated by inter-region connectivity.
+- $W_{\text{std}, sj} = W_{sj} / \sum_k W_{sk}$: Row-standardized neighborhood connectivity weight.
 
-### 2.2. Discrete-Time State Transition Dynamics
+### Discrete-Time State Transition Dynamics
 
-Over discrete time interval $\Delta t = 1$:
+Over a discrete time step $\Delta t = 1$:
 
-1. **New Infections ($S \to E$)**:
+- **New Infections ($S \to E$)**:
 
-   $$
-   \Delta N_{S \to E, s, t} \approx \lambda_{s, t-1} \cdot S_{s, t-1}
-   $$
+  $$
+  \Delta N_{S \to E, s, t} \approx \lambda_{s, t-1} \cdot S_{s, t-1}
+  $$
 
-2. **Latent Progression ($E \to I$)** with incubation rate $\sigma_{\text{lat}} = 1 / \tau_{\text{inc}}$:
+- **Latent Progression ($E \to I$)** with incubation rate $\sigma_{\text{lat}} = 1 / \tau_{\text{inc}}$:
 
-   $$
-   \Delta N_{E \to I, s, t} \approx \sigma_{\text{lat}} \cdot E_{s, t-1}
-   $$
+  $$
+  \Delta N_{E \to I, s, t} \approx \sigma_{\text{lat}} \cdot E_{s, t-1}
+  $$
 
-3. **Recovery ($I \to R$)** with recovery rate $\gamma_{\text{rec}} = 1 / \tau_{\text{inf}}$:
+- **Recovery ($I \to R$)** with recovery rate $\gamma_{\text{rec}} = 1 / \tau_{\text{inf}}$:
 
-   $$
-   \Delta N_{I \to R, s, t} \approx \gamma_{\text{rec}} \cdot I_{s, t-1}
-   $$
+  $$
+  \Delta N_{I \to R, s, t} \approx \gamma_{\text{rec}} \cdot I_{s, t-1}
+  $$
 
-#### Recursive State Equations:
+#### Recursive State Equations
 
 $$
 S_{s, t} = S_{s, t-1} - \Delta N_{S \to E, s, t}
@@ -106,46 +106,48 @@ $$
 R_{s, t} = R_{s, t-1} + \Delta N_{I \to R, s, t}
 $$
 
-### 2.3. Observation Likelihood
+To preserve non-negativity and mass conservation under discrete Euler steps ($\Delta t = 1$), each transition flux is bounded above by the available source compartment stock at time $t-1$.
 
-Public health surveillance systems observe confirmed cases $y_{s, t}$, which represent newly symptomatic infectious individuals subject to reporting coverage $\rho_{\text{rep}} \in (0, 1)$ and overdispersion:
+### Observation Likelihood
+
+Surveillance records measure confirmed incident cases $y_{s, t}$, representing newly symptomatic individuals ($E \to I$) scaled by an ascertainment probability $\rho_{\text{rep}} \in (0, 1)$:
 
 $$
-\mathbb{E}[y_{s, t}] = \rho_{\text{rep}} \cdot \Delta N_{E \to I, s, t}
+\mathbb{E}[y_{s, t} \mid \Delta N_{E \to I, s, t}, \phi_s] = \rho_{\text{rep}} \cdot \Delta N_{E \to I, s, t} \cdot \exp(\phi_s)
 $$
 
-In the linear predictor link scale:
+On the log-link linear predictor scale:
 
 $$
 \eta_{s, t} = \log\left( \max\left(\rho_{\text{rep}} \cdot \Delta N_{E \to I, s, t}, 10^{-6}\right) \right) + \phi_s
 $$
 
-where $\phi_s \sim \operatorname{BYM2}(W)$ accounts for unmodeled residual spatial clustering.
+where $\phi_s \sim \operatorname{BYM2}(W)$ captures residual spatial heterogeneity. Because $\rho_{\text{rep}}$ and the global intercept $\alpha$ enter additively on the log scale ($\log \rho_{\text{rep}} + \alpha$), joint identifiability requires either an informative prior on $\rho_{\text{rep}}$ and initial infections or fixing the baseline intercept.
 
 ---
 
-## 3. Pathway A: Rapid Prototyping with the `custom()` Formula Module
+## Pathway A: Prototyping with the `custom()` Formula Module
 
-The `custom()` module allows direct injection of raw Turing.jl code fragments into the model.
+The `custom()` module injects raw `Turing.jl` code fragments into the compiled model body.
 
-### 3.1. Writing the Turing Code Fragment
+### Writing the Turing Code Fragment
 
 ```julia
 const seir_turing_code = """
-    # 1. Priors for SEIR epidemiological parameters
+    # Priors for SEIR epidemiological parameters
     beta_local ~ truncated(Normal(0.4, 0.1), 0.0, 2.0)
     beta_spatial ~ truncated(Normal(0.1, 0.05), 0.0, 1.0)
     sigma_lat ~ truncated(Normal(0.2, 0.05), 0.05, 1.0) # 5-day incubation
     gamma_rec ~ truncated(Normal(0.14, 0.03), 0.05, 1.0) # 7-day infectious period
     rho_rep ~ Beta(2.0, 5.0) # ~28% reporting rate
 
-    # 2. Dimensions & Spatial Weight Matrix from model precomputes
+    # Dimensions and spatial weight matrix from model precomputes
     S_units = M.s_N
     T_steps = M.t_N
     W_std = M.technical[:W_std]
     pop = M.technical[:population]
 
-    # 3. Initialize SEIR Compartment State Matrices (S x T)
+    # Initialize SEIR compartment state matrices (S x T)
     S_mat = zeros(typeof(beta_local), S_units, T_steps)
     E_mat = zeros(typeof(beta_local), S_units, T_steps)
     I_mat = zeros(typeof(beta_local), S_units, T_steps)
@@ -161,9 +163,9 @@ const seir_turing_code = """
         new_cases[s, 1] = max(I_mat[s, 1] * sigma_lat, 1e-4)
     end
 
-    # 4. Forward Simulation of Spatial SEIR Dynamics across Time
+    # Forward simulation of spatial SEIR dynamics across time
     for t in 2:T_steps
-        # Compute spatial infection pressure from neighbors
+        # Spatial infection pressure from neighbors
         spatial_pressure = W_std * (I_mat[:, t-1] ./ pop)
         
         for s in 1:S_units
@@ -186,7 +188,7 @@ const seir_turing_code = """
         end
     end
 
-    # 5. Map Mechanistic Incident Cases to Linear Predictor (eta)
+    # Map mechanistic incident cases to linear predictor (eta)
     for i in 1:M.y_N
         s_i = M.s_idx[i]
         t_i = M.t_idx[i]
@@ -195,7 +197,7 @@ const seir_turing_code = """
 """
 ```
 
-### 3.2. Defining the Reconstruction Function
+### Defining the Reconstruction Function
 
 ```julia
 function seir_reconstruct(m::Custom, chain, spec::NamedTuple, M::NamedTuple, PS::Union{NamedTuple, Nothing})::NamedTuple
@@ -260,10 +262,10 @@ function seir_reconstruct(m::Custom, chain, spec::NamedTuple, M::NamedTuple, PS:
 end
 ```
 
-### 3.3. Fitting the Model with `@tbm`
+### Fitting the Model with `@tbm`
 
 ```julia
-# Technical precomputes passed via kwargs
+# Technical precomputes passed via keyword arguments
 W_std = W ./ sum(W, dims=2)
 technical_dict = Dict(
     :W_std => W_std,
@@ -271,7 +273,7 @@ technical_dict = Dict(
     :init_infected => initial_cases_per_region
 )
 
-# Fit model with SEIR dynamics + BYM2 spatial random effect
+# Fit model with SEIR dynamics and BYM2 spatial random effect
 m = @tbm(
     likelihood(cases, family=poisson) ~ 
         intercept() + 
@@ -290,11 +292,11 @@ res = model_results_comprehensive(m, chn; au=st_data.au_spatial)
 
 ---
 
-## 4. Pathway B: Building a First-Class `SpatialSEIR` Component
+## Pathway B: Implementing a `SpatialSEIR` Component
 
-For production libraries and reusable pipelines, create a dedicated struct subtyping `ComponentModel`.
+For reusable workflows, define a struct subtyping `ComponentModel`.
 
-### 4.1. Defining the Component Struct
+### Defining the Component Struct
 
 ```julia
 struct SpatialSEIR <: ComponentModel
@@ -327,10 +329,10 @@ COMPONENT_CONSTRUCTORS[:spatial_seir] = (p, params) -> SpatialSEIR(
 )
 ```
 
-### 4.2. Implementing the 4-Method Interface
+### Implementing the Four-Method Interface
 
 ```julia
-# 1. get_precomputes: Validates inputs and prepares row-standardized adjacency W_std
+# get_precomputes: validates inputs and prepares row-standardized adjacency W_std
 function get_precomputes(m::SpatialSEIR, M::NamedTuple, mod_data::Dict)::NamedTuple
     W = M.W
     W_std = W ./ sum(W, dims=2)
@@ -339,7 +341,7 @@ function get_precomputes(m::SpatialSEIR, M::NamedTuple, mod_data::Dict)::NamedTu
     return (W_std = W_std, population = pop, init_infected = init_inf)
 end
 
-# 2. get_priors: Declares Turing prior distributions
+# get_priors: declares Turing prior distributions
 function get_priors(m::SpatialSEIR, spec::NamedTuple, arch::String, outcome_idx::Union{Int, Nothing}, M::NamedTuple)::String
     k = spec.key
     return """
@@ -351,7 +353,7 @@ function get_priors(m::SpatialSEIR, spec::NamedTuple, arch::String, outcome_idx:
     """
 end
 
-# 3. get_updates: Simulates SEIR compartmental updates and modifies linear predictor eta
+# get_updates: simulates SEIR compartmental updates and modifies linear predictor eta
 function get_updates(m::SpatialSEIR, spec::NamedTuple, arch::String, outcome_idx::Union{Int, Nothing}, M::NamedTuple)::String
     k = spec.key
     return """
@@ -402,7 +404,7 @@ function get_updates(m::SpatialSEIR, spec::NamedTuple, arch::String, outcome_idx
     """
 end
 
-# 4. get_effects: Extracts posterior trajectories
+# get_effects: extracts posterior trajectories
 function get_effects(m::SpatialSEIR, chain, M::NamedTuple, n_samples::Int, outcomes_N::Int, p_names::NamedTuple, spec::NamedTuple, PS::Union{NamedTuple, Nothing}, N_total::Int)::NamedTuple
     # Reconstruct effects using get_param_samples
     k = spec.key
@@ -413,19 +415,19 @@ function get_effects(m::SpatialSEIR, chain, M::NamedTuple, n_samples::Int, outco
     rr_s = get_param_samples(chain, M.param_registry, Symbol("rho_rep_$(k)"))
 
     effect_matrix = zeros(Float64, M.y_N, n_samples)
-    # (Forward simulation loops over samples...)
+    # Forward simulation across posterior draws populates effect_matrix
     return (structured=effect_matrix, noisy=effect_matrix)
 end
 ```
 
 ---
 
-## 5. Complete Runnable Walkthrough: Spatial SEIR Outbreak Modeling
+## Complete Example: Spatial SEIR Outbreak Modeling
 
 ```julia
 using TethysBayes, DataFrames, Random, Plots
 
-# 1. Setup Synthetic Geography & Population
+# Setup synthetic geography and population
 rng = MersenneTwister(42)
 S = 16 # 16 spatial regions
 T = 20 # 20 weekly time steps
@@ -438,9 +440,9 @@ W = au.W
 
 population = [10000.0 + rand(rng) * 5000.0 for _ in 1:S]
 init_infected = zeros(Float64, S)
-init_infected[1] = 15.0 # Patient zero cluster in region 1
+init_infected[1] = 15.0 # Index cluster in region 1
 
-# 2. Simulate Synthetic SEIR Epidemic Observations
+# Simulate synthetic SEIR epidemic observations
 true_beta_local = 0.45
 true_beta_spatial = 0.12
 true_sigma_lat = 0.20
@@ -448,9 +450,12 @@ true_gamma_rec = 0.14
 true_rho_rep = 0.30
 
 W_std = W ./ sum(W, dims=2)
-I_sim = zeros(S, T); I_sim[:, 1] .= init_infected
-E_sim = zeros(S, T); E_sim[:, 1] .= init_infected .* 1.5
-S_sim = zeros(S, T); S_sim[:, 1] .= population .- E_sim[:, 1] .- I_sim[:, 1]
+I_sim = zeros(S, T)
+I_sim[:, 1] .= init_infected
+E_sim = zeros(S, T)
+E_sim[:, 1] .= init_infected .* 1.5
+S_sim = zeros(S, T)
+S_sim[:, 1] .= population .- E_sim[:, 1] .- I_sim[:, 1]
 observed_cases = Int[]
 s_vec = Int[]
 t_vec = Int[]
@@ -485,7 +490,7 @@ end
 
 df_outbreak = DataFrame(cases = observed_cases, s_idx = s_vec, time_idx = t_vec)
 
-# 3. Fit Model Using Custom SEIR Module + BYM2 Spatial Noise
+# Fit model using custom SEIR module and BYM2 spatial noise
 technical_data = Dict(
     :W_std => W_std,
     :population => population,
@@ -503,22 +508,20 @@ m = @tbm(
     verbose = false
 )
 
-# 4. Posterior Inference with NUTS
+# Posterior inference with NUTS
 chn = sample(m, NUTS(100, 0.65), 300; progress=false)
 res = model_results_comprehensive(m, chn; au=au)
 
-# 5. Persist Unified Bundle to DuckDB and JLD2
+# Persist unified bundle to the Tethys lakehouse and JLD2
 save_TethysBayes_bundle("output/seir_spatial_outbreak", m, chn, res; au=au)
 
-# 6. Query Epidemiological Parameter Posteriors via SQL
-df_params = query_duckdb("output/seir_spatial_outbreak.duckdb", """
-    SELECT parameters, mean, std, mcse, ess, rhat 
-    FROM parameter_stats 
-    WHERE parameters IN ('beta_local', 'beta_spatial', 'sigma_lat', 'gamma_rec', 'rho_rep')
-""")
+# Filter the Parquet parameter summary in Julia
+df_params = load_TethysBayes_table("output/seir_spatial_outbreak", "parameter_stats")
+selected_parameters = Set(["beta_local", "beta_spatial", "sigma_lat", "gamma_rec", "rho_rep"])
+df_params = filter(row -> string(row.parameters) in selected_parameters, df_params)
 display(df_params)
 
-# 7. Visualize Spatial Risk and Disease Spread
+# Visualize spatial risk and connectivity
 export_spatial_results_to_geojson("output/seir_spatial_risk.geojson", res, au)
 p_map = choropleth(au.polygons, res.effects.s_idx.structured.mean; title="Posterior Spatial Residual Risk")
 p_graph = spatial_graph_plot(au=au; title="Spatial Connectivity Graph")
@@ -527,13 +530,13 @@ plot(p_map, p_graph, layout=(1, 2), size=(1000, 450))
 
 ---
 
-## 6. Summary of Best Practices for Custom Components
+## Implementation Invariants for Custom Components
 
-1. **Maintain Type Stability for AD Compatibility**:
-   Always initialize temporary state matrices using `typeof(beta_local)` (e.g. `zeros(typeof(beta_local), S, T)`) rather than rigid `Float64` so ForwardDiff `Dual` numbers propagate through state transitions.
-2. **Prevent Scope Leaks with `let` Blocks**:
-   The `get_updates` generator wraps custom code in a `let ... end` block to prevent variable shadowing across multiple formula terms.
-3. **Bound Flow Terms**:
-   Ensure flow terms do not exceed compartment reserves (e.g. `flow_SE = min(lambda * S, S)` and `max(..., 0.0)`) to prevent negative population counts.
-4. **Use `save_TethysBayes_bundle` for Archiving**:
-   Guarantees that both the dynamic Turing simulation code in JLD2 and the relational time series predictions in DuckDB are persisted together.
+- **Type Stability for Automatic Differentiation**:
+  Initialize state arrays using the element type of the sampled parameters (e.g., `zeros(typeof(beta_local), S, T)`) rather than concrete `Float64` so `ForwardDiff.Dual` numbers propagate through state transitions.
+- **Lexical Scoping via `let` Blocks**:
+  Wrap `get_updates` code fragments in a `let ... end` block to prevent local state variables from shadowing symbols across multiple formula terms.
+- **Physical Conservation Bounds**:
+  Constrain discrete transition fluxes so they do not exceed available compartment stocks (`flow_SE = min(lambda * S, S)`) and enforce non-negative state reserves (`max(..., 0.0)`).
+- **Synchronized Persistence via `save_TethysBayes_bundle`**:
+  Persist the dynamic Turing model state in JLD2 alongside the Parquet result tables in the Tethys lakehouse so custom reconstruction closures and posterior draws remain paired.

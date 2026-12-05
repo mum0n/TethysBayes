@@ -332,8 +332,7 @@ function get_effects(
         v = generate_full_variable_names(spec, M.model_arch, k)
         range_name = _find_parameter(p_names, string(v.range), k, is_multivariate_model)
 
-        # Only `sigma` is pinnable here: `range` is `Union{Distribution, Vector{<:Distribution}}`,
-        # so a fixed range is not representable and it must come from the chain.
+        # Resolve sigma samples from the chain or a fixed constant.
         sigma_samples_cpu = _resolve_hyper_samples(
             chain, p_names, v.sigma, m.sigma, k, is_multivariate_model, n_samples)
 

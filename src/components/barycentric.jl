@@ -1,63 +1,53 @@
 """
     Barycentric <: ComponentModel
 
-A component for non-linear smoothing using barycentric interpolation on a 2D Delaunay
-triangulation of knot points. This method is particularly well-suited for modeling
-smooth spatial effects on irregular domains.
-
-# Version
-v1.0.0
+Piecewise linear spatial smoothing component using barycentric interpolation on a
+2D Delaunay triangulation of knot points.
 
 # Mathematical Summary
-The component models a function \$f(s)\$ where \$s\$ is a 2D coordinate.
-1.  **Knot Triangulation**: A set of \$N_{\\text{knots}}\$ knot points are defined over the
-    spatial domain. A Delaunay triangulation is performed on these knots to create a
-    mesh of non-overlapping triangles.
-2.  **Barycentric Coordinates**: For any observation point \$s_{\\text{obs}}\$, the model finds
-    the triangle in the mesh that encloses it. It then computes the barycentric
-    coordinates \$(\\lambda_1, \\lambda_2, \\lambda_3)\$ of \$s_{\\text{obs}}\$ with respect
-      to the triangle's vertices
-    \$ (v_1, v_2, v_3) \$. These coordinates are non-negative weights that sum to 1.
-3.  **Basis Construction**: The barycentric coordinates form the basis functions. For
-    an observation \$i\$ falling in a triangle with vertices \$ (j, k, l) \$, the
-    corresponding row in the basis matrix \$B\$ will have non-zero values only at
-    columns \$j, k, l\$, where \$B[i,j] = \\lambda_1\$, \$B[i,k] = \\lambda_2\$, and
-      \$B[i,l] = \\lambda_3\$.
-4.  **Final Effect**: The final smooth effect is a linear combination of the basis
-    functions, with coefficients \$\\beta\$ (representing the latent field values at the
-    knots) scaled by a standard deviation \$\\sigma\$:
-    \$f(s) = (B \\cdot \\beta)(s)\$, where the prior on \$\\beta\$ depends on the chosen method.
+The component models a bivariate function \$f(s)\$ for \$s \\in \\mathbb{R}^2\$:
+- **Knot Triangulation**: \$N_{\\text{knots}}\$ knot points are placed across the
+  spatial domain and partitioned into non-overlapping triangles via Delaunay
+  triangulation.
+- **Barycentric Coordinates**: For each observation point \$s_{\\text{obs}}\$, the
+  enclosing triangle with vertices \$(v_1, v_2, v_3)\$ is identified and the
+  barycentric weights \$(\\lambda_1, \\lambda_2, \\lambda_3)\$ satisfying
+  \$\\lambda_m \\ge 0\$ and \$\\sum_{m=1}^3 \\lambda_m = 1\$ are evaluated.
+- **Basis Construction**: For observation \$i\$ enclosed by vertices \$(j, k, l)\$,
+  row \$i\$ of the sparse basis matrix \$B\$ has non-zero entries
+  \$B[i, j] = \\lambda_1\$, \$B[i, k] = \\lambda_2\$, and \$B[i, l] = \\lambda_3\$.
+- **Linear Combination**: The spatial effect is \$f(s) = (B \\cdot \\beta)(s)\$, where
+  the knot coefficients \$\\beta\$ are scaled by \$\\sigma\$ according to `method`.
 
 # Computational Methods
-- `:noncentered` (default): A non-centered parameterization where coefficients are
-  sampled from a standard normal and scaled by `sigma`. Recommended for AD.
-- `:centered`: A centered parameterization where coefficients are sampled directly
-  from `N(0, sigma^2)`. Didactic, can be less efficient and not AD-friendly.
-- `:gmrfsmooth`: Imposes a spatial ICAR prior on the knot coefficients, encouraging
-  a smoother interpolation surface. AD-safe via spectral decomposition.
+- `:noncentered` (default): Non-centered parameterization where knot coefficients
+  are drawn from a standard normal distribution and scaled by `sigma`.
+- `:centered`: Centered parameterization where knot coefficients are sampled directly.
+- `:gmrfsmooth`: Places an intrinsic conditional autoregressive (ICAR) prior on the
+  knot coefficients via spectral decomposition of the knot-grid Laplacian.
+- `:marginalized`: Analytically integrates out the knot coefficients.
 
 # Inputs
 - **Required**:
   - Exactly two coordinate variables (e.g., `x`, `y`) passed to `random()`.
 - **Optional (in `random()` call)**:
-  - `nbins`: `Int`, the approximate number of knot points to use. Default: `25`.
-  - `knot_method`: `Symbol`, method for placing knots (`:quantile` or `:range`). Default:
+  - `nbins`: `Int`, approximate number of knot points. Default: `25`.
+  - `knot_method`: `Symbol`, knot placement rule (`:quantile` or `:range`). Default:
     `:quantile`.
-  - `sigma`: `UnivariateDistribution`, prior for the standard deviation of the basis
-    function coefficients. Default: `Exponential(1.0)`.
-  - `method`: `Symbol`, computational method (`:noncentered`, `:centered`, `:gmrfsmooth`).
-    Default: `:noncentered`.
+  - `sigma`: `UnivariateDistribution`, prior for the standard deviation of the knot
+    coefficients. Default: `Exponential(1.0)`.
+  - `method`: `Symbol`, computational method (`:noncentered`, `:centered`,
+    `:gmrfsmooth`, `:marginalized`). Default: `:noncentered`.
 
 # Outputs (Parameter Names)
-- `sigma_<key>`: The standard deviation of the basis coefficients.
-- `innovations_<key>`: The latent standard normal innovations for basis coefficients (for
+- `sigma_<key>`: Standard deviation of the basis coefficients.
+- `innovations_<key>`: Standard normal innovations for the basis coefficients (for
   `:noncentered` and `:gmrfsmooth`).
-- `latent_<key>`: The latent basis coefficients (for `:centered`).
+- `latent_<key>`: Latent basis coefficients (for `:centered`).
 
 # Key References
 - de Berg, M., van Kreveld, M., Overmars, M., & Schwarzkopf, O. (2008).
   *Computational Geometry: Algorithms and Applications*. Springer.
-- Wikipedia: Barycentric coordinate system
 """
 struct Barycentric <: ComponentModel
     sigma::Union{UnivariateDistribution, Real}
@@ -300,7 +290,9 @@ function get_updates(
         return gmrfsmooth_code
     elseif m.method == :marginalized
         return marginalized_code
-    else; error("Unsupported method '$(m.method)' for Barycentric component. Use :noncentered, :centered, :gmrfsmooth, or :marginalized."); end
+    else
+        error("Unsupported method '$(m.method)' for Barycentric component. Use :noncentered, :centered, :gmrfsmooth, or :marginalized.")
+    end
 end
 
 """
@@ -395,7 +387,7 @@ function get_effects(
         elseif m.method == :centered
             latent_field_name = _find_parameter(p_names, string(p_names_k.latent_field), k, is_multivariate_model)
             if !isempty(latent_field_name)
-                # get_params_vector returns [n_samples x n_params], so we transpose it
+                # get_params_vector returns [n_samples x n_params]; transpose to [n_knots x n_samples]
                 latent_field_samples = get_params_vector(chain, latent_field_name, n_knots)'
                 coeffs_samples_matrix = latent_field_samples .* sigma_samples'
             else
@@ -480,14 +472,11 @@ end
 
 Computes the Delaunay triangulation of a set of 2D points using the Bowyer-Watson algorithm.
 
-# Version
-v1.0.0
-
 # Arguments
-- `points::Vector{Point2D}`: A vector of points to triangulate.
+- `points::Vector{Point2D}`: Vector of 2D points to triangulate.
 
 # Returns
-- `Vector{Triangle}`: A vector of `Triangle` structs representing the Delaunay triangulation.
+- `Vector{Triangle}`: Vector of `Triangle` structs representing the Delaunay triangulation.
 """
 function _delaunay_triangulation(points::Vector{Point2D})
     n = length(points)
@@ -561,24 +550,21 @@ end
 """
     TethysBayes_barycentric_basis_2D(coords::AbstractMatrix, knots::Vector{Point2D})
 
-Generates a 2D barycentric basis matrix based on a Delaunay triangulation of knot points.
-
-# Version
-v1.0.0
+Generates a 2D barycentric basis matrix from a Delaunay triangulation of knot points.
 
 # Arguments
-- `coords`: An `N x 2` matrix of data points.
-- `knots`: A vector of `Point2D` knot points (vertices for the triangulation).
+- `coords`: `N x 2` matrix of data point coordinates.
+- `knots`: Vector of `Point2D` knot points (triangulation vertices).
 
 # Returns
-- A sparse basis matrix of size `(N, length(knots))`.
+- Sparse basis matrix of size `(N, length(knots))`.
 """
 function TethysBayes_barycentric_basis_2D(coords::AbstractMatrix, knots::Vector{Point2D})
     n_obs = size(coords, 1)
     n_knots = length(knots)
     B = spzeros(Float64, n_obs, n_knots)
 
-    # 1. Perform Delaunay triangulation on the knot points
+    # Perform Delaunay triangulation on the knot points
     triangles = _delaunay_triangulation(knots)
     if isempty(triangles)
         @warn "Delaunay triangulation failed or resulted in no triangles. " *
@@ -586,7 +572,7 @@ function TethysBayes_barycentric_basis_2D(coords::AbstractMatrix, knots::Vector{
         return B
     end
 
-    # 2. For each observation, find its enclosing triangle and barycentric coordinates
+    # For each observation, locate its enclosing triangle and evaluate barycentric weights
     for i in 1:n_obs
         obs_point = Point2D(coords[i, 1], coords[i, 2])
         

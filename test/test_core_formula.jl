@@ -15,8 +15,7 @@ end
     end
 
     @testset "L1b: _sanitize_variablename yields valid identifiers" begin
-        # The character class used to cover `\s | ( ) + * & :` but not `- / ^ = > <`, so
-        # those column names produced names that are not valid Julia identifiers.
+        # Replace non-identifier punctuation characters with underscores.
         @test TethysBayes._sanitize_variablename("a-b") == "a_b"
         @test TethysBayes._sanitize_variablename("a/b") == "a_b"
         @test TethysBayes._sanitize_variablename("a^b") == "a_b"
@@ -49,20 +48,14 @@ end
     end
 
     @testset "L8: denoised and noisy predictions share one eta clamp" begin
-        # These were independently hardcoded as 20 (reconstruction) and 30 (likelihoods),
-        # so for eta in (20, 30] the denoised mean and the mean of its own simulated noise
-        # disagreed by up to e^10. They must now be the same constant.
+        # Denoised and noisy predictions use the shared ETA_CLAMP_BOUND constant.
         @test TethysBayes.ETA_CLAMP_BOUND == 30.0
         @test -TethysBayes.ETA_CLAMP_BOUND <= -30.0
-        # `likelihoods.jl` must not reintroduce a literal 20/30 of its own.
         @test TethysBayes.ETA_CLAMP_BOUND > 0
     end
 
     @testset "L9: @tbm accepts a non-literal formula" begin
-        # `string(formula_expr)` renders inline DSL syntax to text, but on a bare variable
-        # it stringified the variable's NAME, so the DSL read "f" as the formula and
-        # reported a missing outcome column -- an error that pointed at the data instead
-        # of the real mistake. A variable holding the formula must now be evaluated.
+        # A variable holding the formula string is evaluated at runtime.
         df = DataFrame(s_idx = repeat(1:4, 2), y = repeat(1:8, 1), x = collect(1.0:8.0))
 
         f = "likelihood(y, family=poisson) ~ intercept() + x + random(s_idx, model=iid)"
@@ -96,10 +89,7 @@ end
     end
 
     @testset "L10: scientific notation survives RHS subtraction splitting" begin
-        # The RHS is rewritten `a - b` -> `a + -b` so the depth-aware splitter treats the
-        # operands as separate terms. That rewrite used to hit the exponent sign too, so
-        # `sigma=Normal(0, 1e-8)` became `Normal(0, 1 * e + -8)` and raised
-        # `UndefVarError: e`. Scientific-notation floats are now masked before the rewrite.
+        # Scientific-notation floats are preserved when normalizing RHS subtraction terms.
         @testset "exponent signs are protected" begin
             for s in ["1e-8", "1e+8", "1.5e-8", "2.5E-3", "Normal(0, 1e-8)",
                       "Normal(0, 1e+8)", "Normal(0, 1.5e-8)", "Normal(0, 2.5E-3)"]
@@ -110,12 +100,8 @@ end
         end
 
         @testset "genuine subtraction is unchanged" begin
-            # The non-float cases must behave EXACTLY as the old blanket regex did,
-            # otherwise this fix has silently changed the meaning of real formulas.
             @test TethysBayes._normalize_rhs_subtraction("x - 8") == "x + -8"
             @test TethysBayes._normalize_rhs_subtraction("scale - 8") == "scale + -8"
-            # `rate-8` is not valid Julia; the old regex rewrote it too, so pin the old
-            # output to prove no non-float case moved.
             @test TethysBayes._normalize_rhs_subtraction("rate-8") == "rate + -8"
         end
 
@@ -125,9 +111,6 @@ end
                 "random(s_idx, model=rw1, sigma=Normal(0, 1e-8))"
             d = TethysBayes.decompose_TethysBayes_formula(f, df)
             sig = d.modules["s_idx"].args[:sigma]
-            # The decomposition resolves the prior to a concrete distribution rather than
-            # leaving it as an `Expr`, so the assertion is on the VALUE. What matters is
-            # that sigma is 1e-8 and not the `1 * e + -8` that used to be produced.
             @test sig isa Normal
             @test isapprox(sig.μ, 0.0; atol=1e-15)
             @test isapprox(sig.σ, 1e-8; rtol=1e-12)
@@ -169,7 +152,7 @@ end
     end
 
     @testset "ParamRegistry Architecture" begin
-        # 1. Test ParamDescriptor creation
+        # Test ParamDescriptor creation
         desc = TethysBayes.ParamDescriptor(
             :sigma_s_idx;
             component_key = :s_idx,
@@ -181,18 +164,18 @@ end
         @test desc.component_key == :s_idx
         @test desc.role == :sigma
 
-        # 2. Test empty registry & add_descriptor!
+        # Test empty registry & add_descriptor!
         reg = TethysBayes.ParamRegistry()
         TethysBayes.add_descriptor!(reg, desc)
         @test "sigma_s_idx" in reg.names
         @test TethysBayes.find_chain_param(reg, "sigma_s_idx") == "sigma_s_idx"
 
-        # 3. Test build_param_registry from M config
+        # Test build_param_registry from M config
         p_data = TethysBayes.TethysBayes_data("scottish_lip")
         m_cfg = TethysBayes.TethysBayes_config("y ~ 1 + cov1 + random(s_idx, model=bym2) + random(year, model=ar1)", p_data.data; W=p_data.au.W)
         reg_m = TethysBayes.build_param_registry(m_cfg)
 
-        # 4. Test calibrate_param_registry with prior sample NamedTuple and generic mapping
+        # Test calibrate_param_registry with prior sample NamedTuple and generic mapping
         s_N_lip = length(p_data.au.centroids)
         sample_nt = (
             intercept = 0.5,
@@ -213,7 +196,7 @@ end
         calibrated_vnt = TethysBayes.calibrate_param_registry(calibrated, mock_vnt)
         @test calibrated_vnt.descriptors[:innovations_year].shape == (t_N_lip,)
 
-        # 5. Test get_samples with mock chain dictionary
+        # Test get_samples with mock chain dictionary
         mock_ch = Dict(
             :sigma_s_idx => reshape([1.0, 1.1, 1.2, 1.3, 1.4], 1, 5),
             :innovations_s_idx => randn(s_N_lip, 5)
@@ -225,14 +208,14 @@ end
         innovations_s = TethysBayes.get_samples(mock_ch, calibrated, :s_idx, :innovations)
         @test size(innovations_s, 1) == 5
 
-        # 6. Test canonical _find_parameter
+        # Test canonical _find_parameter
         names_list = ["intercept", "sigma_s_idx_1", "innovations_s_idx[1]"]
         @test TethysBayes._find_parameter(names_list, "sigma_s_idx", 1, true) == "sigma_s_idx_1"
         @test TethysBayes._find_parameter(names_list, :sigma_s_idx, 1, true) == "sigma_s_idx_1"
         @test TethysBayes._find_parameter(names_list, "intercept", nothing, false) == "intercept"
         @test TethysBayes._find_parameter(names_list, "innovations_s_idx", 1, true) == "innovations_s_idx[1]"
 
-        # 7. Test Marginalized AR1 Likelihood & Latent Reconstruction
+        # Test Marginalized AR1 Likelihood & Latent Reconstruction
         ar1_m = TethysBayes.AR1(Normal(0, 1), Exponential(1.0), :marginalized)
         y_res = [1.0, 1.2, 0.9, 1.5, 1.8]
         t_idx = [1, 2, 3, 4, 5]
@@ -256,7 +239,7 @@ end
         )
         eff_ar1 = check_marginalized_reconstruction(ar1_m, chain_ar1, spec_ar1, M_mock)
 
-        # 8. Test Marginalized AR2 Likelihood & Latent Reconstruction
+        # Test Marginalized AR2 Likelihood & Latent Reconstruction
         ar2_m = TethysBayes.AR2(Normal(0, 1), Normal(0, 1), Exponential(1.0), :marginalized)
         ll_ar2 = TethysBayes._ar2_log_marginal_likelihood(y_res, t_idx, 5, 0.4, 0.2, 0.5, 0.2)
         @test isfinite(ll_ar2)
@@ -270,7 +253,7 @@ end
         )
         eff_ar2 = check_marginalized_reconstruction(ar2_m, chain_ar2, spec_ar1, M_mock)
 
-        # 9. Test Marginalized RW1 Likelihood & Latent Reconstruction
+        # Test Marginalized RW1 Likelihood & Latent Reconstruction
         rw1_m = TethysBayes.RW1(Exponential(1.0), :marginalized)
         rw1_template = TethysBayes.build_structure_template(:rw1, 5)
         ll_rw1 = TethysBayes._rw1_log_marginal_likelihood(y_res, t_idx, 5, rw1_template.matrix,
@@ -285,7 +268,7 @@ end
         )
         eff_rw1 = check_marginalized_reconstruction(rw1_m, chain_rw1, spec_rw1, M_mock)
 
-        # 10. Test Marginalized RW2 Likelihood & Latent Reconstruction
+        # Test Marginalized RW2 Likelihood & Latent Reconstruction
         rw2_m = TethysBayes.RW2(Exponential(1.0), :marginalized)
         rw2_template = TethysBayes.build_structure_template(:rw2, 5)
         ll_rw2 = TethysBayes._rw2_log_marginal_likelihood(y_res, t_idx, 5, rw2_template.matrix,
@@ -296,7 +279,7 @@ end
             U = rw2_template.U, L = rw2_template.L), params = Dict())
         eff_rw2 = check_marginalized_reconstruction(rw2_m, chain_rw1, spec_rw2, M_mock)
 
-        # 11. Test Marginalized ICAR Likelihood & Latent Reconstruction
+        # Test Marginalized ICAR Likelihood & Latent Reconstruction
         W_mock = [0 1 0 0 0; 1 0 1 0 0; 0 1 0 1 0; 0 0 1 0 1; 0 0 0 1 0]
         icar_template = TethysBayes.build_structure_template(:icar, 5; W=W_mock)
         icar_m = TethysBayes.ICAR(Exponential(1.0), :marginalized)
@@ -321,7 +304,7 @@ end
         )
         eff_icar = check_marginalized_reconstruction(icar_m, chain_icar, spec_icar, M_spatial)
 
-        # 12. Test Marginalized Leroux Likelihood & Latent Reconstruction
+        # Test Marginalized Leroux Likelihood & Latent Reconstruction
         leroux_m = TethysBayes.Leroux(Beta(1, 1), Exponential(1.0), :marginalized)
         ll_leroux = TethysBayes._leroux_log_marginal_likelihood(y_res, t_idx, 5,
             icar_template.matrix, icar_template.L, 0.6, 0.5, 0.2)
@@ -334,7 +317,7 @@ end
         )
         eff_leroux = check_marginalized_reconstruction(leroux_m, chain_leroux, spec_icar, M_spatial)
 
-        # 13. Test Marginalized PSpline Likelihood & Latent Reconstruction
+        # Test Marginalized PSpline Likelihood & Latent Reconstruction
         B_mock, _ = TethysBayes.TethysBayes_bspline_basis([1.0, 2.0, 3.0, 4.0, 5.0], 5, 3)
         pspline_m = TethysBayes.PSpline(5, 3, 2, Exponential(1.0), :marginalized)
         ll_ps = TethysBayes._pspline_log_marginal_likelihood(y_res, B_mock, rw2_template.matrix,
@@ -350,7 +333,7 @@ end
         )
         eff_ps = check_marginalized_reconstruction(pspline_m, chain_ps, spec_ps, M_mock)
 
-        # 14. Test Marginalized BYM2 Likelihood & Latent Reconstruction
+        # Test Marginalized BYM2 Likelihood & Latent Reconstruction
         bym2_m = TethysBayes.BYM2(Normal(0, 0.5), Exponential(1.0), :marginalized)
         ll_bym2 = TethysBayes._bym2_log_marginal_likelihood(y_res, t_idx, 5, icar_template.U,
             icar_template.L, 0.6, 0.5, 0.2)
@@ -369,7 +352,7 @@ end
         @test !all(iszero, eff_bym2.structured[1])
         @test !all(iszero, eff_bym2.noisy[1])
 
-        # 15. Test Marginalized IID Likelihood & Latent Reconstruction
+        # Test Marginalized IID Likelihood & Latent Reconstruction
         iid_m = TethysBayes.IID(Exponential(1.0), :marginalized)
         ll_iid = TethysBayes._iid_log_marginal_likelihood(y_res, t_idx, 5, 0.5, 0.2)
         @test isfinite(ll_iid)
@@ -390,7 +373,7 @@ end
         )
         eff_iid = check_marginalized_reconstruction(iid_m, chain_iid, spec_iid, M_iid)
 
-        # 16. Test Marginalized Cyclic Likelihood & Latent Reconstruction
+        # Test Marginalized Cyclic Likelihood & Latent Reconstruction
         cyclic_m = TethysBayes.Cyclic(5, Exponential(1.0), :marginalized)
         cyclic_template = TethysBayes.build_structure_template(:cyclic, 5)
         ll_cyclic = TethysBayes._cyclic_log_marginal_likelihood(y_res, t_idx, 5,
@@ -414,7 +397,7 @@ end
         )
         eff_cyclic = check_marginalized_reconstruction(cyclic_m, chain_cyclic, spec_cyclic, M_cyclic)
 
-        # 17. Test Marginalized BSpline Likelihood & Latent Reconstruction
+        # Test Marginalized BSpline Likelihood & Latent Reconstruction
         bspline_m = TethysBayes.BSpline(5, 3, Exponential(1.0), :marginalized)
         ll_bs = TethysBayes._bspline_log_marginal_likelihood(y_res, B_mock, rw2_template.matrix,
             rw2_template.L, 0.5, 0.2)
@@ -422,7 +405,7 @@ end
 
         eff_bs = check_marginalized_reconstruction(bspline_m, chain_ps, spec_ps, M_mock)
 
-        # 18. Test Marginalized Moran Likelihood & Latent Reconstruction
+        # Test Marginalized Moran Likelihood & Latent Reconstruction
         moran_m = TethysBayes.Moran(Exponential(1.0), :marginalized)
         moran_eigs = icar_template.U
         ll_moran = TethysBayes._moran_log_marginal_likelihood(y_res, t_idx, 5, moran_eigs, 0.5, 0.2)
@@ -436,7 +419,7 @@ end
         )
         eff_moran = check_marginalized_reconstruction(moran_m, chain_moran, spec_moran, M_spatial)
 
-        # 19. Test Marginalized SAR Likelihood & Latent Reconstruction
+        # Test Marginalized SAR Likelihood & Latent Reconstruction
         sar_m = TethysBayes.SAR(Normal(0, 0.5), Exponential(1.0), :marginalized)
         sar_W = [0.0 1.0 0.0 0.0 0.0; 0.5 0.0 0.5 0.0 0.0; 0.0 0.5 0.0 0.5 0.0; 0.0 0.0 0.5 0.0 0.5; 0.0 0.0 0.0 1.0 0.0]
         sar_eigs = eigvals(sar_W)
@@ -453,7 +436,7 @@ end
         )
         eff_sar = check_marginalized_reconstruction(sar_m, chain_sar, spec_sar, M_spatial)
 
-        # 20. Test Marginalized TPS Likelihood & Latent Reconstruction
+        # Test Marginalized TPS Likelihood & Latent Reconstruction
         tps_m = TethysBayes.TPS(5, Exponential(1.0), :marginalized)
         ll_tps = TethysBayes._tps_log_marginal_likelihood(y_res, B_mock, rw2_template.matrix,
             rw2_template.L, 0.5, 0.2)
@@ -468,7 +451,7 @@ end
         )
         eff_tps = check_marginalized_reconstruction(tps_m, chain_tps, spec_tps, M_mock)
 
-        # 21. Test Marginalized Barycentric Likelihood & Latent Reconstruction
+        # Test Marginalized Barycentric Likelihood & Latent Reconstruction
         bary_m = TethysBayes.Barycentric(Exponential(1.0), :marginalized)
         ll_bary = TethysBayes._barycentric_log_marginal_likelihood(y_res, B_mock, nothing,
             nothing, 0.5, 0.2)
@@ -482,7 +465,7 @@ end
         )
         eff_bary = check_marginalized_reconstruction(bary_m, chain_bary, spec_bary, M_mock)
 
-        # 22. Test Marginalized BCGN Likelihood & Latent Reconstruction
+        # Test Marginalized BCGN Likelihood & Latent Reconstruction
         bcgn_m = TethysBayes.BCGN(Exponential(1.0), :marginalized)
         bcgn_map = Matrix{Float64}(I, 5, 5)
         ll_bcgn = TethysBayes._bcgn_log_marginal_likelihood(y_res, bcgn_map, icar_template.matrix,
@@ -498,7 +481,7 @@ end
         )
         eff_bcgn = check_marginalized_reconstruction(bcgn_m, chain_bcgn, spec_bcgn, M_spatial)
 
-        # 23. Test Marginalized Besag Likelihood & Latent Reconstruction
+        # Test Marginalized Besag Likelihood & Latent Reconstruction
         besag_m = TethysBayes.Besag(Exponential(1.0), :marginalized)
         ll_besag = TethysBayes._besag_log_marginal_likelihood(y_res, t_idx, 5,
             icar_template.matrix, icar_template.L, 0.5, 0.2)
@@ -512,7 +495,7 @@ end
         )
         eff_besag = check_marginalized_reconstruction(besag_m, chain_besag, spec_besag, M_spatial)
 
-        # 24. Test Marginalized RFF Likelihood & Latent Reconstruction
+        # Test Marginalized RFF Likelihood & Latent Reconstruction
         rff_m = TethysBayes.RFF(Normal(1.0, 0.1), Exponential(1.0), 5, "se", :marginalized)
         ll_rff = TethysBayes._rff_log_marginal_likelihood(y_res, B_mock, 0.5, 0.2)
         @test isfinite(ll_rff)
@@ -526,7 +509,7 @@ end
         )
         eff_rff = check_marginalized_reconstruction(rff_m, chain_rff, spec_rff, M_mock)
 
-        # 25. Test Marginalized SPDE Likelihood & Latent Reconstruction
+        # Test Marginalized SPDE Likelihood & Latent Reconstruction
         spde_m = TethysBayes.SPDE(Exponential(1.0), LogNormal(0, 1), :marginalized)
         ll_spde = TethysBayes._spde_log_marginal_likelihood(y_res, t_idx, 5, icar_template.matrix,
             icar_template.L, 1.2, 0.5, 0.2)
@@ -542,7 +525,7 @@ end
         )
         eff_spde = check_marginalized_reconstruction(spde_m, chain_spde, spec_spde, M_spatial)
 
-        # 26. Test Marginalized GP Likelihood & Latent Reconstruction
+        # Test Marginalized GP Likelihood & Latent Reconstruction
         gp_m = TethysBayes.GP(LogNormal(0, 1), Exponential(1.0), "se", :marginalized)
         ll_gp = TethysBayes._gp_log_marginal_likelihood(y_res, coords_mock, 0.5, 1.0, :se, 0.2)
         @test isfinite(ll_gp)

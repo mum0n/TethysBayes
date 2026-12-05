@@ -130,17 +130,10 @@ end
 """
     const ETA_CLAMP_BOUND
 
-Symmetric bound applied to the linear predictor before exponentiating, shared by the
-likelihood families here and by the denoised-prediction path in `reconstruction.jl`.
-
-These two MUST agree. They were independently hardcoded as 30 and 20, so for
-\$\$\\eta \\in (20, 30]\\\$\$ the denoised prediction reported \$\$\\exp(20)\\\$ while a noisy
-draw from the fitted likelihood returned \$\$\\exp(\\eta)\\\$ -- a discrepancy of up to
-\$\$e^{10}\\\$ between a reported mean and the mean of its own simulated noise. One shared
-constant removes the class of bug rather than the single instance.
-
-30 is far below \$\$\\exp(709)\\\$, the actual overflow point, so this guards against
-pathological inputs rather than serving a numerical necessity.
+Symmetric bound applied to the linear predictor ``\\eta`` prior to exponentiation, shared by
+the log-link likelihood families in `likelihoods.jl` and the denoised prediction path in
+`reconstruction.jl` so that fitted likelihood means and denoised point predictions remain
+identical in the tails.
 """
 const ETA_CLAMP_BOUND = 30.0
 
@@ -294,9 +287,7 @@ function get_dist_ref(::StudentTFamily, d, eta, sig)
 end
 
 function get_dist_ref(::HalfNormalFamily, d, eta, sig)
-    # `eta` is the location, exactly as for `StudentTFamily`/`LaplaceFamily`; the
-    # truncation at 0 is what makes the support half-line, not the location. Pinning the
-    # location to 0.0 would make the linear predictor have no effect on the mean.
+    # `eta` parameterizes the location; truncation at 0 enforces the half-line support.
     loc = isnan(eta) || isinf(eta) ? 0.0 : eta
     return truncated(Normal(loc, max(sig, 1e-9)), 0.0, Inf)
 end
@@ -422,10 +413,7 @@ function get_dist_ref(::MvNormalFamily, d, eta_vec, sig, obs_idx::Int=1)
         d.extra_params[:cov]
     elseif !isnothing(d.extra_params) && haskey(d.extra_params, :correlation_cholesky)
         Lraw = d.extra_params[:correlation_cholesky]
-        # The correlation factor arrives in several shapes: a `Cholesky`, an `LKJCholesky`
-        # (whose Cholesky lives in its `.d` field, NOT `.L`), or a plain matrix.
-        # `Cholesky * Adjoint` has no method and `Matrix(::LKJCholesky)` is not the
-        # factor, so unwrap before forming the covariance.
+        # Unwrap Cholesky or LKJCholesky wrappers before forming the covariance matrix.
         Lc = if Lraw isa LinearAlgebra.Cholesky
             Lraw
         elseif hasproperty(Lraw, :d) && getfield(Lraw, :d) isa LinearAlgebra.Cholesky
@@ -437,51 +425,26 @@ function get_dist_ref(::MvNormalFamily, d, eta_vec, sig, obs_idx::Int=1)
         end
         Lmat = Lc isa AbstractMatrix ? Lc : Matrix(Lc)
         s_raw = sig isa AbstractVector ? sig : fill(sig, K)
-        # `D R D` is positive definite only if every `s` is strictly positive AND `R = L L'`
-        # is itself positive definite. `LKJCholesky` permits correlations approaching +-1,
-        # where `lambda_min(R) -> 0`, and `y_sigma` is an unconstrained positive parameter
-        # that can be driven arbitrarily small -- or negative, or non-finite when HMC
-        # diverges. All are handled relative to the data's own scale rather than with an
-        # absolute epsilon, so the safeguard does not depend on units.
-        #
-        # Non-finite `s` is replaced by the floor rather than thrown on. `cholesky` reports a
-        # NaN covariance as `PosDefException`, which is indistinguishable from genuine
-        # ill-conditioning -- the reason this was misdiagnosed as conditioning for so long.
-        # Throwing here instead kills the whole test suite before it can report. Collapsing
-        # to the floor makes the log-density hugely negative, so HMC rejects the proposal
-        # exactly as it should for an invalid state, and the run continues.
+        # Scale-relative floor on component standard deviations. Non-finite or non-positive
+        # proposals map to the floor so the resulting log-density triggers HMC rejection
+        # without raising a Cholesky PosDefException.
         finite_s = filter(isfinite, s_raw)
         smax = isempty(finite_s) ? one(real(float(eltype(s_raw)))) :
                max(maximum(abs, finite_s), floatmin(float(eltype(s_raw))))
         floorv = 1e-8 * smax
         s = map(v -> (isfinite(v) && v > floorv) ? v : floorv, s_raw)
-        # Form the covariance as a GRAM matrix, `Sigma = B B'` with `B = Diagonal(s) * L`,
-        # rather than as `Diagonal(s) * (L L') * Diagonal(s)`.
-        #
-        # The two are algebraically identical -- `(D L)(D L)' = D L L' D` -- but the Gram
-        # form is positive *semidefinite by construction*. Every operation is a multiply or
-        # an add, so it stays valid under ForwardDiff's dual numbers, and there is no
-        # intermediate `R` that rounding can push below zero.
+        # Gram form Sigma = B B' with B = Diagonal(s) * L preserves positive semidefiniteness
+        # and ForwardDiff dual compatibility without forming an intermediate R = L L'.
         B = Diagonal(s) * Lmat
         Σ = B * B'
         Σ = (Σ + Σ') / 2
-        # A diverging HMC trajectory can drive the correlation factor itself to NaN/Inf.
-        # `cholesky` reports such a covariance as `PosDefException`, indistinguishable from
-        # genuine ill-conditioning -- which is why this was misdiagnosed as conditioning
-        # for so long. Throwing kills the test suite before it can report, and the factor
-        # is not repairable: a NaN Cholesky has no meaning.
-        #
-        # Instead, return a valid distribution with a vanishingly small isotropic
-        # covariance. Its log-density is -Inf for any observation differing from the mean,
-        # so the proposal is rejected -- the same treatment Stan gives an invalid state --
-        # and the run continues instead of dying.
+        # For non-finite covariance entries from diverging trajectories, return an isotropic
+        # epsilon covariance so logpdf yields -Inf and HMC rejects the proposal.
         if !all(isfinite, Σ)
             return MvNormal(collect(eta_vec),
                             Symmetric(Matrix{eltype(eta_vec)}(I, K, K) * eps(one(real(float(eltype(Σ)))))))
         end
-        # Relative diagonal jitter, needed only for the rank-deficient case where some
-        # diagonal of `L` has reached 0. Bounded by the matrix scale, so it repairs
-        # ill-conditioning without distorting a well-conditioned fit.
+        # Scale-relative diagonal jitter for rank-deficient boundary states where diag(L) -> 0.
         Σ = Σ + (1e-8 * (tr(Σ) / K + one(eltype(Σ)))) * Matrix{eltype(Σ)}(I, K, K)
     elseif sig isa AbstractMatrix
         sig
@@ -516,7 +479,7 @@ end
 
 Constructs a `TethysBayes_Likelihood` distribution wrapper parameterized by linear predictor `param`
 (`eta`), incorporating censoring, zero-inflation, hurdles, dispersion, and observation weights.
-Supports both scalar and vectorized per-observation modifiers with rigorous validation.
+Supports both scalar and vectorized per-observation modifiers with parameter validation.
 """
 function TethysBayes_Likelihood(
     family_input::Union{String, Symbol},
@@ -594,7 +557,7 @@ function TethysBayes_Likelihood(
     has_lower_censor = cl_s isa AbstractVector ? any(isfinite, cl_s) : isfinite(cl_s)
     has_upper_censor = cu_s isa AbstractVector ? any(isfinite, cu_s) : isfinite(cu_s)
 
-    # Validate censoring bounds: lower must be strictly less than upper (Item 15)
+    # Validate censoring bounds: lower must be strictly less than upper
     if has_lower_censor && has_upper_censor
         if cl_s isa AbstractVector && cu_s isa AbstractVector
             if length(cl_s) != length(cu_s)
@@ -1014,59 +977,35 @@ function _stable_logsubexp(a::Real, b::Real)
 end
 
 # ==============================================================================
-# ForwardDiff-capable truncated counts (N1)
+# ForwardDiff-capable truncated count tail evaluations
 # ==============================================================================
 #
-# The hurdle and censoring kernels normalise by a count tail, e.g. the uncensored hurdle
-# computes `logpdf(y) - logccdf(hu)` because the continuous part is the distribution
-# conditioned on X > hu. Those normalisers are what broke gradient sampling:
-# `logcdf`/`logccdf` for Poisson route through Distributions' `_gammalogcdf`, which has
-# methods only for `Float64` and `Float16`/`Float32`. So with a `ForwardDiff.Dual` linear
-# predictor they raise
-#
-#     MethodError: no method matching _gammalogcdf(::ForwardDiff.Dual, ::ForwardDiff.Dual,
-#                                                     ::ForwardDiff.Dual)
-#
-# and NUTS/HMC/ADVI all fail while MH (which needs no gradient) works. `logpdf`, by
-# contrast, IS AD-capable -- only the tails are not, which is why the plain Poisson model
-# samples fine and the hurdle one does not.
-#
-# The fix is NOT to add a method for `_gammalogcdf`. That is a Distributions internal, so
-# defining one would be type piracy: it would be silently overwritten on upgrade and it
-# would apply to every user of the package in the session. Instead, when the linear
-# predictor is a dual, evaluate the truncated sum directly from `logpdf`, which is
-# AD-capable.
-#
-# The plain-float path is deliberately left calling `logcdf`/`logccdf`, so reported
-# results are bit-identical to before. Only the AD path -- which previously threw -- changes.
-#
-# `logccdf` is obtained as `log1mexp(logcdf)`, i.e. via the complement. This is exact in
-# exact arithmetic and fine for the small thresholds a hurdle uses, but it loses precision
-# when `cdf -> 1` (a threshold far into the upper tail), where it tends to `-Inf`. The
-# float path does not have that weakness, which is one more reason not to route it there.
+# Discrete `logcdf`/`logccdf` in Distributions.jl route through Float-only special functions
+# (e.g., `_gammalogcdf`) and do not accept `ForwardDiff.Dual` parameters. For AD evaluation,
+# the truncated CDF is evaluated as `logsumexp(logpdf(dist, i) for i in 0:floor(Int, x))`,
+# and the complementary CDF via `log1mexp(logcdf)`. Plain floating-point calls dispatch
+# directly to `Distributions.logcdf` / `Distributions.logccdf`, avoiding precision loss when
+# `cdf -> 1` in the upper tail.
 
-# A hurdle threshold is a small count. Beyond this the explicit sum stops being sensible,
-# so the AD path reports an actionable error instead of silently grinding.
+# Upper bound on explicit summation terms for AD-capable discrete tail evaluation.
 const _HURDLE_SUM_MAX_TERMS = 4096
 
-# `ForwardDiff.Dual <: Real` but NOT `<: AbstractFloat`, so this separates the AD path from
-# the plain-float path without referencing ForwardDiff (which is not a direct dependency).
+# `ForwardDiff.Dual <: Real` and `!(ForwardDiff.Dual <: AbstractFloat)`, separating AD paths
+# from plain floating-point evaluation without a direct ForwardDiff dependency.
 _is_dual_type(::Type{T}) where {T} = !(T <: AbstractFloat)
 
 """
-    _count_threshold_index(x)::Int
+    _count_threshold_index(x::Real)::Int
 
-Floor a censoring/hurdle bound to the integer count index it selects. Uses `floor` rather
-than a bare `Int()` so a non-integral bound (a hurdle of 0.5) degrades to a well-defined
-index instead of throwing an `InexactError` on the AD path.
+Maps a censoring or hurdle threshold to the corresponding integer count index via `floor`.
 """
 _count_threshold_index(x::Real) = isfinite(x) ? floor(Int, x) : (x < 0 ? typemin(Int) - 1 : _HURDLE_SUM_MAX_TERMS + 1)
 
 """
-    _logcdf_count_ad(dist, x)
+    _logcdf_count_ad(dist, x::Real)
 
-`log P(X <= x)` for a discrete `dist`, computed as `logsumexp` of the point masses, so it
-works when the parameter is a `ForwardDiff.Dual`.
+Evaluates ``\\log P(X \\le x)`` for a discrete distribution `dist` as `logsumexp` over point
+masses ``i \\in \\{0, \\dots, \\lfloor x \\rfloor\\}``, preserving `ForwardDiff.Dual` derivatives.
 """
 function _logcdf_count_ad(dist, x::Real)
     k = _count_threshold_index(x)
@@ -1081,10 +1020,10 @@ function _logcdf_count_ad(dist, x::Real)
 end
 
 """
-    _logccdf_count_ad(dist, x)
+    _logccdf_count_ad(dist, x::Real)
 
-`log P(X > x)`, via the complement of `_logcdf_count_ad`. See the note above on precision
-when the CDF approaches 1.
+Evaluates ``\\log P(X > x)`` via `log1mexp(_logcdf_count_ad(dist, x))`. Valid for moderate
+thresholds where `cdf` is bounded away from 1.
 """
 function _logccdf_count_ad(dist, x::Real)
     k = _count_threshold_index(x)
@@ -1092,9 +1031,7 @@ function _logccdf_count_ad(dist, x::Real)
     return LogExpFunctions.log1mexp(_logcdf_count_ad(dist, x))
 end
 
-# Dispatch on `is_ad`, decided once per kernel call from the linear predictor's type
-# rather than by probing the distribution's parameters (which have no common accessor
-# across Poisson / NegativeBinomial / Binomial).
+# Dispatch on `is_ad` determined from the linear predictor type `V`.
 _logcdf_count(dist, x, is_ad::Bool) = is_ad ? _logcdf_count_ad(dist, x) : logcdf(dist, x)
 _logccdf_count(dist, x, is_ad::Bool) = is_ad ? _logccdf_count_ad(dist, x) : logccdf(dist, x)
 

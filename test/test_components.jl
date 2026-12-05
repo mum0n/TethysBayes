@@ -162,45 +162,12 @@ end
     @test size(chn_mcar, 1) == 20
 
     @testset "every registered component at least builds and samples" begin
-        # A net for the whole component surface. `fft` broke silently for a while and no
-        # existing test caught it, because nothing exercised it: an automated rewrite of the
-        # `diag_D` deflation sites assumed the eigenvalue variable had the same name in the
-        # generated model body (`hyper.L`) and in the `get_effects` reconstruction (a local
-        # `L`), got them backwards, and the result was
-        # `UndefVarError: L not defined in _GeneratedModelRuntime` -- `fft` could not be
-        # sampled AT ALL, and the suite stayed green.
-        #
-        # The lesson repeated: a component with no test is not a component that works. Four of
-        # the original 51 un-migrated `get_effects` sites survived a 40-component sweep purely
-        # because the sweep's list did not include them.
-        #
-        # This is deliberately NOT a correctness check -- it asserts only that a model can be
-        # built and a prior draw taken. Anything stronger needs the component's own fixture,
-        # and asking for that here would mean duplicating every testset. Its job is to make an
-        # *unbuildable* component impossible to miss.
+        # Verify that every component in COMPONENT_TYPE_REGISTRY builds and draws from the prior
+        # on a generic fixture unless it requires specialized arguments.
         registered = sort(collect(keys(TethysBayes.COMPONENT_TYPE_REGISTRY)))
         @test !isempty(registered)
 
-        # Components that legitimately need a required argument, or whose reconstruction is
-        # not implemented, are allowed to fail here -- but they must be listed ON PURPOSE, so
-        # a NEW unbuildable component is a hard failure rather than a silent gap.
-        #
-        # `mcar` and `warp` were on this list until they were diagnosed one by one, and both
-        # turned out to be small bugs rather than missing implementations: `mcar` fed a pinned
-        # `sigma` to `_distribution_to_string`, and `warp` referenced the runtime-only name
-        # `spec_registry` from `TethysBayes`'s own scope. Diagnosing beat assuming, again.
-        #
-        # `spacetime` is a space-time model and needs a temporal column this fixture does not
-        # have. It looked buildable in a diagnostic that happened to supply one -- a reminder
-        # that a passing probe says something about the probe's fixture, not the component.
-        # (Its pinned-`sigma`-into-a-Distribution-only-field bug was real and is fixed.)
-        # `spacetime` is gone: it was a bare alias for `svar` and has been removed, with a
-        # constructor retained only to fail with guidance. It is deliberately absent from this
-        # list, because the testset also asserts every entry is still registered.
-        # `waveletgp` is no longer listed: it used `wavedec`, which the installed Wavelets
-        # 0.10 does not provide, so it could not be built at all. It now derives its scale
-        # bands from the length-preserving multiresolution layout directly, and builds.
-        # `graph_wavelet`/`sgw` remain blocked on an undefined `graph_wavelet_basis_matrix`.
+        # Components requiring specialized arguments not provided by the generic fixture.
         expected_unbuildable = Set{Symbol}([
             :tar, :sciml, :networkflow, :barycentric, :composed, :mixed,
             :nonstationaryvariance, :tensorproductsmooth, :svar, :dynamics,
@@ -243,10 +210,7 @@ end
     end
 
     @testset "WaveletGP scale bands and reconstruction" begin
-        # `waveletgp` was permanently unbuildable: it called `wavedec`, which the installed
-        # Wavelets 0.10 / WaveletsExt 0.2 do not provide. Everything below pins down the
-        # replacement -- the length-preserving multiresolution layout -- so a future library
-        # change cannot silently reintroduce a mislabelled or ill-sized band structure.
+        # Verify the length-preserving multiresolution wavelet decomposition layout.
 
         @testset "band lengths sum to the resolution" begin
             for res in (4, 8, 16, 32, 64)
@@ -265,9 +229,7 @@ end
         @testset "coarsest-first, no negative scales" begin
             idx = TethysBayes._wavelet_scale_indices_1d(16)
             @test idx == [0, 1, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4]
-            # The approximation band is index 0; fine bands must be larger, never negative.
-            # The old loop `max_lvl - (i - 1)` produced negative indices for the later bands,
-            # which inflated their variances above sigma^2 for any alpha > 0.
+            # The approximation band is index 0; finer bands have strictly positive, increasing indices.
             @test minimum(idx) == 0
             @test maximum(idx) == TethysBayes._wavelet_max_level(16)
             @test issorted(idx)
@@ -307,8 +269,7 @@ end
 
         @testset "2-D index direction agrees with 1-D" begin
             s2 = reshape(TethysBayes._get_wavelet_scale_indices_2d(16), 16, 16)
-            # Residual approximation is the coarsest block; the first (largest) detail
-            # subband is the finest. The old code inverted both.
+            # Residual approximation is the coarsest block; the largest detail subband is the finest.
             @test s2[1, 1] == 0
             @test all(s2[1:8, 9:16] .== maximum(TethysBayes._get_wavelet_scale_indices_2d(16)))
             @test minimum(TethysBayes._get_wavelet_scale_indices_2d(16)) == 0
@@ -339,8 +300,7 @@ end
         end
 
         @testset "builds and reconstructs a non-trivial field" begin
-            # `sigma` is pinned here, which previously made `_find_parameter` miss all three
-            # parameters and return an all-zero effect matrix: the fit silently looked empty.
+            # Verify that a pinned sigma hyperparameter resolves and reconstructs a nonzero field.
             for (dd, expr) in (
                 (DataFrame(x = collect(1.0:16)),
                     "random(x, model=waveletgp, sigma=1.0, resolution=16, wavelet=db4)"),

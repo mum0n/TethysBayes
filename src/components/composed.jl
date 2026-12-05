@@ -1,54 +1,43 @@
 """
     Composed <: ComponentModel
 
-An orchestrator component that combines multiple child components using a specified
-operator. This component is the backbone for creating complex interactions, such as
-spatiotemporal models, spatially varying coefficients, and non-stationary variance
-models.
+Composite operator component that combines multiple child components via structural
+operators for spatiotemporal interactions, spatially varying coefficients, and
+non-stationary variance modulation.
 
-# Version
-v1.0.0
+# Mathematical Summary and Operators
 
-# Mathematical Summary & Operators
+The `Composed` component implements distinct composite structures according to the
+`operator` field:
 
-The `Composed` component implements different model structures based on the `operator`
-field:
-
-1.  **`:pipe` (`|>`): Spatially Varying Curves & State-Space Models**
-    -   **Use Case**: `random(t, model=pspline) |> random(s, model=icar)`
-    -   **Math**: Models a set of basis coefficients \$\\beta(s)\$ as a spatial field.
-        The final effect is \$f(s,t) = \\sum_j B_j(t) \\beta_j(s)\$, where \$B_j(t)\$ are
-        temporal basis functions and \$\\beta_j(s)\$ are spatially correlated
-        coefficients.
-
-2.  **`:kronecker_product` (`⊗`): Spatiotemporal Interactions**
-    -   **Use Case**: `random(s, model=icar) ⊗ random(t, model=ar1)`
-    -   **Math**: Implements Knorr-Held interaction models. The joint precision
-        matrix is the Kronecker product of the marginal precision matrices:
-        \$Q_{st} = Q_s \\otimes Q_t\$. This creates a fully structured spatiotemporal
-        random effect.
-
-3.  **`:composition` (`∘`): Non-Stationary Variance & Functional Composition**
-    -   **Use Case**: `random(s, model=icar) ∘ random(x, model=pspline)`
-    -   **Math**: Models non-stationary processes where one component modulates the
-        parameters of another. A common use is for non-stationary variance, where a
-        smoother on a covariate `x` defines a spatially varying standard deviation
-        \$\\sigma(x)\$ for a base spatial field \$\\phi(s)\$. The final effect is
-        \$\\phi(s) \\cdot \\sigma(x)\$.
+- **`:pipe` (`|>`): Spatially Varying Curves and State-Space Models**
+  - **Syntax**: `random(t, model=pspline) |> random(s, model=icar)`
+  - **Formulation**: Models basis coefficients \$\\beta(s)\$ as a spatial random field.
+    The composite effect is \$f(s, t) = \\sum_j B_j(t) \\beta_j(s)\$, where \$B_j(t)\$ are
+    temporal basis functions and \$\\beta_j(s)\$ are spatially correlated coefficients.
+- **`:kronecker_product` (`⊗`): Separable Spatiotemporal Interactions**
+  - **Syntax**: `random(s, model=icar) ⊗ random(t, model=ar1)`
+  - **Formulation**: Constructs a Knorr-Held interaction prior where the joint
+    precision matrix is the Kronecker product of the marginal precision matrices:
+    \$Q_{st} = Q_s \\otimes Q_t\$.
+- **`:composition` (`∘`): Non-Stationary Variance and Functional Composition**
+  - **Syntax**: `random(s, model=icar) ∘ random(x, model=pspline)`
+  - **Formulation**: Modulates the scale of a base random field \$\\phi(s)\$ by an
+    exponentiated modifier field \$\\sigma(x) = \\exp(g(x))\$, yielding the product
+    \$\\phi(s) \\cdot \\exp(g(x))\$.
 
 # Key References
 - Knorr-Held, L. (2000). Bayesian modelling of inseparable space-time variation
-  in disease risk. *Statistical Methods in Medical Research*. (For Kronecker
-  product interactions).
-- Gelfand, A. E., et al. (2003). Spatial modeling with spatially varying
-  coefficient processes. *Journal of the American Statistical Association*. (For
-  concepts related to spatially varying curves).
+  in disease risk. *Statistical Methods in Medical Research*, 9(3), 205-220.
+- Gelfand, A. E., Kim, H. J., Sirmans, C. F., & Banerjee, S. (2003). Spatial modeling
+  with spatially varying coefficient processes. *Journal of the American Statistical
+  Association*, 98(462), 387-396.
 
 # Inputs
 - **Required**:
   - Two or more `random()` modules combined with an operator (`|>`, `⊗`, `∘`).
 - **Optional**:
-  - `method`: A `Symbol` specifying the computational method.
+  - `method`: `Symbol` specifying the computational method.
 
 # Outputs (Parameter Names)
 - **`:pipe`**: `innovations_<key>`, `sigma_<state_key>`, `rho_<state_key>`
@@ -229,7 +218,9 @@ function get_updates(
             return cholesky_dense_code
         elseif m.method == :cholesky_sparse
             return cholesky_sparse_code
-        else; error("Unsupported method '$(m.method)' for pipe operator."); end
+        else
+            error("Unsupported method '$(m.method)' for pipe operator.")
+        end
 
     elseif m.operator == :kronecker_product
         s_spec = child_specs[1]
@@ -305,7 +296,9 @@ function get_updates(
             return spectral_code
         elseif m.method == :cholesky
             return cholesky_dense_code
-        else; error("Unsupported method '$(m.method)' for Kronecker product operator."); end
+        else
+            error("Unsupported method '$(m.method)' for Kronecker product operator.")
+        end
 
     elseif m.operator == :composition # Non-stationary variance
         modifier_spec = child_specs[1]

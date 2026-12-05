@@ -52,10 +52,7 @@ degree to which the habitat influences the spatial correlation structure.
 - `latent_<key>`: The reconstructed latent spatial field.
 """
 struct NetworkFlow <: ComponentModel
-    # `beta` accepts a `Real` as well as a Distribution, so the habitat effect can be pinned
-    # to a constant. `_prior_or_constant` turns a Real into `name = value` rather than a
-    # prior, and the struct field must accept it. Matches `sigma` below and the other
-    # components; see the `FITC` note on the same class of fix.
+    # Allow either a prior distribution or a fixed real constant for beta and sigma.
     beta::Union{UnivariateDistribution, Real}
     sigma::Union{UnivariateDistribution, Real}
     method::Symbol
@@ -63,11 +60,6 @@ end
 
 COMPONENT_TYPE_REGISTRY[:networkflow] = NetworkFlow
 
-# `p.beta` with no fallback raised `FieldError: type NamedTuple has no field beta` for any
-# model that did not spell `beta=` out explicitly -- but `beta` is documented as OPTIONAL
-# with default `Normal(0, 1)` (see the docstring's "Optional (in `random()` call)" section),
-# so omitting it is the documented usage, not a user error. Every other component reads its
-# optional hyperparameter with `get(p, :name, default)`; this one did not.
 COMPONENT_CONSTRUCTORS[:networkflow] = (p, params) -> NetworkFlow(
     get(p, :beta, Normal(0, 1)),
     get(p, :sigma, Exponential(1.0)),
@@ -151,7 +143,7 @@ function get_updates(
     key = spec.key
 
     common_code = """
-        # 1. Construct the weighted adjacency matrix based on habitat and beta.
+        # Construct the weighted adjacency matrix based on habitat and beta.
         hyper = spec_registry[:$(key)].hyper
         W_I = hyper.W_I
         W_J = hyper.W_J
@@ -161,7 +153,7 @@ function get_updates(
         V_beta = exp.($(p_names.beta) .* (habitat[W_I] .+ habitat[W_J]) ./ 2.0)
         W_beta = sparse(W_I, W_J, V_beta, s_N, s_N)
         
-        # 2. Construct the weighted graph Laplacian (precision matrix).
+        # Construct the weighted graph Laplacian (precision matrix).
         D_beta = Diagonal(vec(sum(W_beta, dims=2)))
         Q_beta = D_beta - W_beta
     """
@@ -244,9 +236,7 @@ function get_effects(
         innovations_name = _find_parameter(p_names, string(p_names_k.innovations), k_outcome,
             is_multivariate_model)
 
-        # Both `beta` and `sigma` are pinnable here, and a pinned value is not a chain
-        # parameter, so resolve them with the constant fallback rather than by name. Without
-        # this, pinning either one reconstructs a ZERO field with only a warning.
+        # Resolve beta and sigma samples or fixed constants.
         beta_samples = _resolve_hyper_samples(
             chain, p_names, p_names_k.beta, m.beta, k_outcome, is_multivariate_model, n_samples)
         sigma_samples = _resolve_hyper_samples(

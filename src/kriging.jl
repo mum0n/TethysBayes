@@ -1,6 +1,6 @@
 
-# not central to TethysBayes. this is here for some simple comparisons
-# to use it, you must read it in manually: include( "c:/home/jae/projects/TethysBayes/src/kriging.jl" )
+# Optional baseline ordinary kriging utilities via GeoStats.jl.
+# Included manually via `include("src/kriging.jl")` when needed.
 
 if false 
     import Pkg
@@ -17,6 +17,17 @@ end
 Performs Ordinary Kriging interpolation over a regular Cartesian grid for baseline spatial
 comparison. Automatically detects coordinate columns (e.g. `(:plat, :plon)`, `(:s_x, :s_y)`,
 `(:lon, :lat)`) and response variable (e.g. `:z`) if not explicitly specified.
+
+# Inputs
+- `df`: Tabular dataset containing spatial coordinates and a numeric response column.
+- `coords`: Optional tuple or vector of two coordinate column symbols.
+- `var`: Optional response variable symbol or string.
+- `maxlag`: Maximum lag distance for the empirical variogram.
+- `nlags`: Number of lag bins for the empirical variogram.
+- `range_val`: Range parameter for the fitted Gaussian variogram.
+
+# Outputs
+- `NamedTuple` containing `geotable`, `grid`, `g_empirical`, `g_fitted`, `solution`, `kriging_stds`, `target_var`, and `coords`.
 """
 function compute_kriging(
     df;
@@ -62,7 +73,7 @@ function compute_kriging(
     # Perform the ordinary kriging interpolation over the grid
     solution = geotable |> Interpolate(grid, model=model)
 
-    # 1. Extract conditioning points
+    # Extract conditioning points
     n = length(geotable.geometry)
     pts = collect(geotable.geometry)
 
@@ -71,7 +82,7 @@ function compute_kriging(
         sqrt((c1.x - c2.x)^2 + (c1.y - c2.y)^2)
     end
 
-    # 2. Build the Kriging variogram matrix (n+1) x (n+1)
+    # Build the Kriging variogram matrix (n+1) x (n+1)
     var_type = typeof(g_fitted(pdist(pts[1], pts[1])))
     K = zeros(var_type, n+1, n+1)
     for i in 1:n, j in 1:n
@@ -87,7 +98,7 @@ function compute_kriging(
 
     K_fact = lu(K)
 
-    # 3. Predict variance at each grid centroid
+    # Predict variance at each grid centroid
     grid_pts = collect(centroid.(grid))
     m = length(grid_pts)
     krig_vars = zeros(var_type, m)
@@ -126,7 +137,7 @@ function plot_kriging(results)
     kriging_stds = results.kriging_stds
     target_var = haskey(results, :target_var) ? results.target_var : :z
 
-    # --- FIGURE 1: Variogram Fit ---
+    # --- Variogram Fit ---
     fig1 = Mke.Figure(size = (600, 400))
     ax1 = Mke.Axis(fig1[1, 1], title = "Variogram Fit", xlabel = "Lag Distance", ylabel = "Semivariance")
     Mke.plot!(ax1, g_empirical, color = :red, marker = :circle, label = "Empirical")
@@ -134,10 +145,10 @@ function plot_kriging(results)
     Mke.axislegend(ax1, position = :rb)
     display(fig1)
 
-    # --- FIGURE 2: Prediction Spatial Map ---
+    # --- Prediction Spatial Map ---
     fig2 = Mke.Figure(size = (600, 450))
 
-    # Subplot A: Kriging Predictions (Mean)
+    # Kriging Predictions (Mean)
     ax_pred = Mke.Axis(fig2[1, 1], title = "Kriging Predictions (:$(target_var))")
     sol_vals = getproperty(solution, target_var)
     p1 = viz!(ax_pred, solution.geometry, color = sol_vals, colormap = :viridis)
@@ -147,7 +158,7 @@ function plot_kriging(results)
 
     display(fig2)
 
-    # --- FIGURE 3: Kriging Standard Deviation Map ---
+    # --- Kriging Standard Deviation Map ---
     fig3 = Mke.Figure(size = (600, 450))
     ax_std = Mke.Axis(fig3[1, 1], title = "Kriging Standard Deviation")
 

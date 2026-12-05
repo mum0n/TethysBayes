@@ -1,65 +1,50 @@
 """
     GP <: ComponentModel
 
-A component model for a full Gaussian Process (GP), also known as Kriging in
-geostatistics. It models a latent field by computing a dense covariance
-matrix based on a specified kernel function and coordinate inputs.
-
-# Version
-v1.0.0
+Full Gaussian Process (Kriging) component model. Evaluates the exact dense covariance
+matrix across all observation coordinates for a specified stationary kernel function.
 
 # Mathematical Summary
-The component models a latent field \$f(x)\$ as a draw from a Gaussian Process with
-a zero mean and a specified covariance function (kernel):
-\$f(x) \\sim \\mathcal{GP}(0, k(x, x'))\$
+The latent field \$f(x)\$ is modeled as a realization of a zero-mean Gaussian Process:
+\$f(x) \\sim \\mathcal{GP}(0, k(x, x'))\$.
 
-The kernel \$k(x, x')\$ defines the covariance between any two points. For example,
-the Squared Exponential (SE) kernel is:
+For the isotropic Squared Exponential (SE) kernel:
 \$k(x, x') = \\sigma^2 \\exp\\left(-\\frac{\\|x - x'\\|^2}{2\\ell^2}\\right)\$
-where:
-- \$\\sigma^2\$ is the marginal variance.
-- \$\\ell\$ is the characteristic length_scale.
+where \$\\sigma^2\$ is the marginal variance and \$\\ell\$ is the characteristic length scale.
 
-For **anisotropic** models (Automatic Relevance Determination), the squared distance
-is weighted by a vector of lengthscales \$\\boldsymbol{\\ell} = [\\ell_1, \\dots, \\ell_D]\$:
-\$k(x, x') = \\sigma^2 \\exp\\left(-\\frac{1}{2} \\sum_{d=1}^D \\frac{(x_d -
-  x'_d)^2}{\\ell_d^2}\\right)\$
+For anisotropic (Automatic Relevance Determination, ARD) kernels, each coordinate axis
+\$d \\in \\{1, \\dots, D\\}\$ is scaled by an independent length scale \$\\ell_d\$:
+\$k(x, x') = \\sigma^2 \\exp\\left(-\\frac{1}{2} \\sum_{d=1}^D \\frac{(x_d - x'_d)^2}{\\ell_d^2}\\right)\$.
 
-The model samples the latent field \$f\$ from the resulting multivariate normal
-distribution \$f \\sim \\mathcal{N}(0, K)\$, where \$K\$ is the dense covariance matrix
-evaluated at all data points.
+At the observed coordinates \$X\$, the latent vector is distributed as
+\$f \\sim \\mathcal{N}(0, K)\$ where \$K_{ij} = k(x_i, x_j)\$.
 
 # Computational Methods
-- `:noncentered` (Default, AD-friendly): Samples standard normal innovations and
-  transforms them using the Cholesky factor of the covariance matrix. Recommended
-  for gradient-based samplers like NUTS.
-- `:centered` (Didactic, Not AD-friendly): Samples the latent field directly from
-  the `MvNormal` distribution defined by the covariance matrix. This can be less
-  efficient for MCMC due to posterior correlations.
+- `:noncentered` (default): Non-centered parameterization \$f = L z\$ where \$K = L L^T\$
+  and \$z \\sim \\mathcal{N}(0, I)\$.
+- `:centered`: Direct sampling from \$\\mathcal{N}(0, K)\$.
+- `:marginalized`: Exact analytical marginalization of the latent Gaussian field \$f\$.
 
 # Inputs
 - **Required**:
   - One or more coordinate variables (e.g., `x`, `y`) passed to `random()`.
 - **Optional (in `random()` call)**:
-  - `kernel`: `String`, the name of the kernel function (e.g., `"se"`, `"matern32"`).
-    Default: `"se"`.
-  - `sigma`: `UnivariateDistribution`, prior for the marginal standard deviation of the GP.
-    Default: `Exponential(1.0)`.
-- `length_scale`: `UnivariateDistribution` or `Vector{<:UnivariateDistribution}`, prior for
-  the kernel length_scale(s). A plain `Real` pins the length scale to a constant. Default:
-  `Gamma(2, 0.5)`.
-
-  - `anisotropic`: `Bool`, if `true`, a separate length_scale is estimated for each input
+  - `kernel`: `String`, covariance kernel name (`"se"`, `"matern12"`, `"matern32"`,
+    `"matern52"`). Default: `"se"`.
+  - `sigma`: `UnivariateDistribution` or `Real`, prior or fixed value for the marginal
+    standard deviation. Default: `Exponential(1.0)`.
+  - `length_scale`: `UnivariateDistribution`, `Vector{<:UnivariateDistribution}`, or `Real`,
+    prior or fixed value for the kernel length scale(s). Default: `Gamma(2, 0.5)`.
+  - `anisotropic`: `Bool`, whether to estimate a separate length scale for each coordinate
     dimension (ARD). Default: `false`.
-  - `method`: `Symbol`, computational method (`:noncentered` or `:centered`). Default:
-    `:noncentered`.
+  - `method`: `Symbol`, computational method (`:noncentered`, `:centered`, or
+    `:marginalized`). Default: `:noncentered`.
 
 # Outputs (Parameter Names)
-- `sigma_<key>`: The marginal standard deviation of the GP.
-- `ls_<key>`: The kernel length_scale(s). A vector if anisotropic.
-- `innovations_<key>`: The raw standard normal innovations for the latent field (for
-  `:noncentered`).
-- `latent_<key>`: The latent field (for `:centered`).
+- `sigma_<key>`: Marginal standard deviation of the GP.
+- `ls_<key>`: Kernel length scale(s).
+- `innovations_<key>`: Standard normal innovations for the latent field (for `:noncentered`).
+- `latent_<key>`: Latent GP field (for `:centered`).
 
 # Key References
 - Rasmussen, C. E., & Williams, C. K. I. (2006). *Gaussian Processes for Machine Learning*.
@@ -148,10 +133,7 @@ function get_priors(
     priors = String[]
     push!(priors, "$(_prior_or_constant(p_names.sigma, m.sigma))")
 
-    # A `Real` is a *fixed* length scale, not a prior: emit a plain binding so the
-    # generated model refers to a constant instead of a sampled parameter. That keeps
-    # `length_scale=2.5` meaning what it looks like, instead of forcing callers to spell a
-    # degenerate distribution to pin a hyperparameter.
+    # Emit a constant binding when `length_scale` is a fixed `Real`, or a prior otherwise.
     if m.length_scale isa Vector
         length_scale_priors_str = join([_distribution_to_string(p) for p in m.length_scale], ", ")
         push!(priors, "$(p_names.length_scale) ~ Product([$(length_scale_priors_str)])")
@@ -272,18 +254,12 @@ function get_effects(
     for k in 1:outcomes_N
         p_names_k = generate_full_variable_names(spec, M.model_arch, k)
 
-        # Both `sigma` and `length_scale` are pinnable here (`Union{..., Real}`), so both need
-        # the constant fallback: a pinned hyperparameter is not a chain parameter, and reading
-        # it by name alone would bail to a zero field.
+        # Resolve chain samples or pinned constants for sigma and length_scale.
         sigma_samples = _resolve_hyper_samples(
             chain, p_names, p_names_k.sigma, m.sigma, k,
             is_multivariate_model, n_samples;
             as_matrix = true)
 
-        # `length_scale` needs its own path rather than `_resolve_hyper_samples`, because an
-        # anisotropic `Vector{<:Distribution}` occupies SEVERAL chain columns and the helper
-        # returns only the first. A pinned `Real` is necessarily scalar, so the two cases do not
-        # overlap: a Real means fixed-and-uniform, a Vector means sampled-per-axis.
         length_scale_dim = m.length_scale isa Vector ? length(m.length_scale) : 1
         length_scale_samples = if m.length_scale isa Real
             fill(Float64(m.length_scale), n_samples, 1)

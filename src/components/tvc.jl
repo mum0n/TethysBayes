@@ -27,7 +27,7 @@ This allows the model to learn how the influence of a covariate changes over tim
 # Computational Methods
 The `TVC` component does not have its own methods. The computational method is
 determined by the `method` parameter of the inner temporal model. For example, to
-use a spectral decomposition for the time-varying coefficient, you would specify:
+use a spectral decomposition for the time-varying coefficient, specify:
 `... |> random(year, model=rw2, method=:spectral)`
 
 # Inputs
@@ -112,9 +112,7 @@ function get_priors(
     # Generate the code for the inner model's priors
     inner_priors_code = get_priors(m.model, inner_spec, arch, outcome_idx, M)
     
-    # The generated code will try to access `spec_registry[:..._inner].hyper`.
-    # The correct path is `spec_registry[:...].hyper.inner_precomputes`.
-    # We perform a string replacement to fix this.
+    # Redirect `spec_registry[:..._inner].hyper` to `spec_registry[:...].hyper.inner_precomputes`.
     incorrect_access = "spec_registry[:$(inner_spec_key)].hyper"
     correct_access = "spec_registry[:$(spec.key)].hyper.inner_precomputes"
     
@@ -193,7 +191,7 @@ function get_effects(
     inner_effects_result = get_effects(m.model, chain, inner_spec, M, PS)
     
     # --- Prepare covariate and index data on the CPU ---
-    # The data in M.data might be a CuArray, so we need to bring it to the CPU with Array().
+    # Convert M.data column to a CPU Array.
     cov_data_train_cpu = Array(M.data[!, cov_var])
     cov_data_full_cpu = if !isnothing(PS) && hasproperty(PS.data, cov_var)
         vcat(cov_data_train_cpu, PS.data[!, cov_var])

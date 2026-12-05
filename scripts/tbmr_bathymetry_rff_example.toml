@@ -19,11 +19,11 @@ author = "Jae S. Choi"
 packages = ["RData"]
 
 [data]
-# Path to input dataset (.rda, .jld2, .csv, or .duckdb)
+# Path to input dataset (.rda, .jld2, .csv, or a TethysBayes lakehouse collection)
 path = "data/scotian_shelf_bathymetry_subset.rda"
 # Key or table name within the data container
 key = "bathy"
-# Format: "auto", "rda", "jld2", "csv", or "duckdb"
+# Format: "auto", "rda", "jld2", "csv", or "lakehouse"
 format = "rda"
 
 [preprocessing]
@@ -59,11 +59,11 @@ target_accept = 0.8
 progress = true
 
 [output]
-# Destination file path (can be .jld2 or .duckdb)
+# Destination JLD2 model-state file or lakehouse collection path
 path = "work/scotian_shelf_rff.jld2"
-# Output format: "jld2" (complete model & state), "duckdb" (analytical tables), or "both"
+# Output format: "jld2", "lakehouse" (result tables), or "both"
 format = "jld2"
 # Data compression
 compress = true
-# Table prefix for DuckDB exports
+# Optional prefix for lakehouse result table names
 table_prefix = "rff_"

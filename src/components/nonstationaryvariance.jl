@@ -16,15 +16,15 @@ standard deviation is a function of some covariates. The effect is a product of 
 stationary base process \$\\phi_{base}\$ and a spatially varying scale \$\\sigma(s)\$:
 \$\\phi(s) = \\phi_{base}(s) \\cdot \\sigma(s)\$
 
-1.  **Base Process (\$\\phi_{base}\$)**: This is a standard, zero-mean Gaussian Markov
-    Random Field (GMRF) with unit variance, such as an `ICAR` or `Besag` model.
-    \$\\phi_{base} \\sim \\mathcal{N}(0, Q_{base}^{-1})\$
+- **Base Process (\$\\phi_{base}\$)**: This is a standard, zero-mean Gaussian Markov
+  Random Field (GMRF) with unit variance, such as an `ICAR` or `Besag` model.
+  \$\\phi_{base} \\sim \\mathcal{N}(0, Q_{base}^{-1})\$
 
-2.  **Scale Process (\$\\sigma(s)\$)**: The logarithm of the scale is modeled as a
-    smooth function of one or more covariates \$x\$, defined by the `modifier_model`:
-    \$\\log(\\sigma(s)) = f(x(s))\$
-    where \$f(x)\$ is typically a P-spline or Gaussian Process smoother. Exponentiating
-    ensures the standard deviation is always positive.
+- **Scale Process (\$\\sigma(s)\$)**: The logarithm of the scale is modeled as a
+  smooth function of one or more covariates \$x\$, defined by the `modifier_model`:
+  \$\\log(\\sigma(s)) = f(x(s))\$
+  where \$f(x)\$ is typically a P-spline or Gaussian Process smoother. Exponentiating
+  ensures the standard deviation is always positive.
 
 # Computational Methods (for Base Model)
 - `:spectral` (Default, AD-friendly): Regularizes coefficients using a spectral
@@ -138,7 +138,7 @@ function get_priors(
     base_priors = get_priors(m.base_model, base_spec_for_priors, arch, outcome_idx, M)
     
     # The base model's sigma is not used; variance is controlled by the modifier.
-    # We precisely remove the sigma prior line to avoid side effects.
+    # Remove the sigma prior line to avoid side effects.
     sigma_var_to_remove = generate_full_variable_names(base_spec_for_priors, arch,
         outcome_idx).sigma
     base_priors_cleaned = replace(base_priors, Regex("\\s*$(sigma_var_to_remove) ~ .*\\n?") => "")
@@ -203,17 +203,17 @@ function get_updates(
     return """
         # --- NonStationaryVariance Component: $(spec.key) ---
         let
-            # 1. Realize the log-standard deviation field from the modifier model.
+            # Realize the log-standard deviation field from the modifier model.
             $(modifier_logic)
             local spatially_varying_sigma = exp.(log_sigma_field)
             
-            # 2. Realize the unscaled latent field (unit variance) from the base model.
+            # Realize the unscaled latent field (unit variance) from the base model.
             $(final_base_logic)
             
-            # 3. Combine unscaled latent field with spatially varying sigma.
+            # Combine unscaled latent field with spatially varying sigma.
             local final_effect_latent = base_latent_field_unscaled .* spatially_varying_sigma
             
-            # 4. Add the final effect to the linear predictor.
+            # Add the final effect to the linear predictor.
             $(eta_target) = $(eta_target) .+ view(final_effect_latent, M.s_idx)
         end
     """
@@ -265,7 +265,7 @@ function get_effects(
 
     # --- Reconstruction Loop: Iterate over each outcome variable ---
     for k in 1:outcomes_N
-        # 1. Get the modifier effect (spatially varying log-sigma)
+        # Get the modifier effect (spatially varying log-sigma)
         # This recursive call returns CPU arrays.
         modifier_results = get_effects(m.modifier_model, chain, modifier_spec, M,
             PS) # Recursive call to get modifier effects
@@ -273,7 +273,7 @@ function get_effects(
         
         spatially_varying_sigma = exp.(log_sigma_field) # Exponentiate to get sigma field
 
-        # 2. Get the base model's raw innovations
+        # Get the base model's raw innovations
         base_p_names = generate_full_variable_names(base_spec, M.model_arch, k)
         base_innovations_name = _find_parameter(p_names, string(base_p_names.innovations), k,
             is_multivariate_model)
@@ -288,7 +288,7 @@ function get_effects(
         base_innovations = get_params_matrix(chain, base_innovations_name,
             base_spec.hyper.n_latent) # Base innovations
         
-        # 3. Reconstruct the base latent field (unit variance)
+        # Reconstruct the base latent field (unit variance)
         n_latent_base = base_spec.hyper.n_latent
         base_latent_field_unscaled = zeros(Float64, n_latent_base,
             n_samples) # Initialize unscaled latent field
@@ -299,7 +299,7 @@ function get_effects(
             L = base_spec.hyper.L
             diag_D = 1.0 ./ sqrt.(L .+ noise)
             if typeof(m.base_model) in [ICAR, Besag]
-                _zero_null_modes!(diag_D, L)   # zero EVERY null direction; a disconnected graph has more than one
+                _zero_null_modes!(diag_D, L)   # zero every null direction
             end
             
             # Vectorized reconstruction on CPU
@@ -312,7 +312,7 @@ function get_effects(
                 base_latent_field_unscaled[:, i] = unscaled_field .- mean(unscaled_field)
             end
         end
-        # 4. Combine base field and sigma field
+        # Combine base field and sigma field
         base_field_at_obs = base_latent_field_unscaled[s_idx_full, :] # Index base field to match observation structure
         final_effect_k = base_field_at_obs .* spatially_varying_sigma # Element-wise product
         push!(structured_effects, final_effect_k) # Store final result

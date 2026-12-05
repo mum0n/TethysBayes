@@ -1,58 +1,45 @@
-# File: c:\home\jae\projects\TethysBayes\src\components\fft.jl
+# File: src/components/fft.jl
 """
     FFT <: ComponentModel
 
-A component model for a Fourier-based smoother. This component creates a basis of
-sine and cosine functions at different frequencies. The effect is a linear
-combination of these basis functions, with coefficients regularized by a random
-walk prior to ensure smoothness.
-
-# Version
-v1.0.0
+Fourier-basis smoothing component. Constructs a tensor-product trigonometric basis
+of sine and cosine functions across frequencies, with coefficients regularized by a
+second-order random walk (RW2) Gaussian Markov Random Field prior.
 
 # Mathematical Summary
-The component models a smooth function \$f(x)\$ as a linear combination of Fourier
+The smooth function \$f(x)\$ is represented as a linear combination of Fourier
 basis functions:
-\$f(x) = \\sum_{j=1}^{M} \\left( \\beta_{s,j} \\sin\\left(\\frac{2\\pi j x}{\\ell}\\right) +
-  \\beta_{c,j} \\cos\\left(\\frac{2\\pi j x}{\\ell}\\right) \\right)\$
+\$f(x) = \\sum_{j=1}^{M} \\left( \\beta_{s,j} \\sin\\left(\\frac{2\\pi j x}{\\ell}\\right) + \\beta_{c,j} \\cos\\left(\\frac{2\\pi j x}{\\ell}\\right) \\right)\$
 where:
-- \$M\$ is half the number of bins (`nbins`), representing the number of sine/cosine pairs.
-- \$\\ell\$ is the `length_scale` that controls the periodicity of the basis functions.
+- \$M\$ is the number of sine/cosine frequency pairs (`div(nbins, 2)`).
+- \$\\ell\$ is the `length_scale` parameterizing the fundamental period.
 - \$\\beta_{s,j}\$ and \$\\beta_{c,j}\$ are the Fourier coefficients.
 
-To ensure smoothness, a penalty is applied to the coefficients, typically a
-second-order random walk (RW2) prior, which penalizes deviations from a linear
-trend in the coefficient space. The coefficients are sampled from a Gaussian
-Markov Random Field (GMRF) with a precision matrix derived from an RW2 penalty,
+Smoothness is enforced by placing an RW2 precision matrix penalty on the coefficients,
 scaled by \$\\sigma^2\$.
 
 # Computational Methods
-- `:spectral` (Default, AD-friendly): Regularizes coefficients using a spectral
-  decomposition of the RW2 penalty matrix. This method is fully compatible with
-  automatic differentiation (AD) and thus suitable for gradient-based samplers
-  like NUTS.
-- `:cholesky` (AD-friendly): Uses a dense Cholesky factorization of the RW2
-  penalty matrix, computed on-the-fly. This method is also AD-compatible.
-- `:cholesky_sparse` (Didactic, Not AD-friendly): Uses sparse Cholesky
-  factorization, computed on-the-fly. This method is generally not AD-compatible.
+- `:spectral` (default): Spectral decomposition of the RW2 penalty matrix.
+- `:cholesky`: Dense Cholesky factorization of the regularized RW2 penalty matrix.
+- `:cholesky_sparse`: Sparse Cholesky factorization of the regularized RW2 penalty matrix.
 
 # Inputs
 - **Required**:
   - One or more coordinate variables (e.g., `x`) passed to `random()`.
 - **Optional (in `random()` call)**:
-  - `nbins`: `Int`, the total number of basis functions (sine/cosine pairs). Default: `20`.
+  - `nbins`: `Int`, total number of basis functions. Default: `20`.
   - `sigma`: `UnivariateDistribution`, prior for the standard deviation of the Fourier
     coefficients. Default: `Exponential(1.0)`.
   - `length_scale`: `UnivariateDistribution` or `Vector{<:UnivariateDistribution}`,
-    prior for the length_scale(s) controlling the periodicity. Default: `LogNormal(0, 1)`.
+    prior for the periodicity length scale(s). Default: `LogNormal(0, 1)`.
   - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`, `:cholesky_sparse`).
     Default: `:spectral`.
 
 # Outputs (Parameter Names)
-- `sigma_<key>`: The standard deviation of the Fourier coefficients.
-- `ls_<key>`: The length_scale(s) controlling the periodicity of the basis functions.
-- `innovations_<key>`: The raw standard normal innovations for the Fourier coefficients.
-- `latent_<key>`: The reconstructed latent smooth effect.
+- `sigma_<key>`: Standard deviation of the Fourier coefficients.
+- `ls_<key>`: Periodicity length scale(s) of the basis functions.
+- `innovations_<key>`: Standard normal innovations for the Fourier coefficients.
+- `latent_<key>`: Reconstructed smooth effect.
 """
 struct FFT <: ComponentModel
     sigma::Union{Distribution, Real}
@@ -253,17 +240,8 @@ function get_updates(
             $(common_basis_code)
             hyper = spec_registry[:$(key)].hyper
             
-            # Construct diag_D on the CPU
             diag_D = $(p_names.sigma) ./ sqrt.(hyper.L .+ M.noise)
-            # Zero every null direction: the count depends on the spectrum, and a
-            # disconnected graph has more than one. See _zero_null_modes!.
-            #
-            # The argument MUST be `hyper.L` here, not a bare `L`. This is the generated
-            # model body, where the eigenvalues are reached through `hyper`; the `get_effects`
-            # reconstruction below binds a local `L = hyper.L` instead. An automated rewrite
-            # assumed the two shared a name, got them backwards, and the result was
-            # `UndefVarError: L not defined in _GeneratedModelRuntime` -- i.e. `fft` could not
-            # be sampled at all.
+            # Zero all null-space modes using `hyper.L`.
             _zero_null_modes!(diag_D, hyper.L)
             
             coeffs = hyper.U * (diag_D .* $(p_names.innovations))
@@ -321,7 +299,9 @@ function get_updates(
         return cholesky_code
     elseif m.method == :cholesky_sparse
         return cholesky_sparse_code
-    else; error("Unsupported method '$(m.method)' for FFT component."); end
+    else
+        error("Unsupported method '$(m.method)' for FFT component.")
+    end
 end
 
 """
@@ -389,9 +369,9 @@ function get_effects(
         # Initialize the output matrix for the full effect on the CPU
         effect_k_cpu = zeros(Float64, N_total, n_samples)
 
-        # --- Sample-wise Reconstruction ---
+        # Sample-wise reconstruction
         for i in 1:n_samples
-            # 1. Generate basis matrix on CPU
+            # Generate basis matrix on CPU
             current_ls_cpu = length_scale_dim > 1 ? ls_samples_cpu[i, :] : ls_samples_cpu[i, 1]
             B_fft_i_cpu = TethysBayes_fourier_basis(
                 coords_full_cpu, nbins_per_dim, current_ls_cpu
@@ -400,14 +380,12 @@ function get_effects(
             innov_i_cpu = innovations_samples_cpu[i, :]
             sigma_i_cpu = sigma_samples_cpu[i]
             
-            # 3. Reconstruct coefficients on CPU
+            # Reconstruct coefficients on CPU
             local coeffs_cpu
             if m.method == :spectral
                 U = hyper.U
                 L = hyper.L
                 diag_D = sigma_i_cpu ./ sqrt.(L .+ noise)
-                # Zero every null direction: the count depends on the spectrum, and a
-                # disconnected graph has more than one. See _zero_null_modes!.
                 _zero_null_modes!(diag_D, hyper.L)
                 coeffs_cpu = U * (diag_D .* innov_i_cpu)
             else # :cholesky or :cholesky_sparse
@@ -417,7 +395,7 @@ function get_effects(
                 coeffs_centered = coeffs_unscaled .- mean(coeffs_unscaled)
                 coeffs_cpu = sigma_i_cpu .* coeffs_centered
             end
-            # 4. Compute effect for this sample
+            # Compute effect for this sample
             effect_k_cpu[:, i] = B_fft_i_cpu * coeffs_cpu
         end
         

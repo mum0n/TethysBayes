@@ -33,7 +33,7 @@ Version: v1.0.0
 """
 
 # ==============================================================================
-# SECTION 1: TOPOGRAPHIC METRIC FORMULATIONS FROM DIFFERENTIAL GEOMETRY
+# TOPOGRAPHIC METRIC FORMULATIONS FROM DIFFERENTIAL GEOMETRY
 # ==============================================================================
 
 """
@@ -107,7 +107,7 @@ function compute_topographic_metrics(
 end
 
 # ==============================================================================
-# SECTION 2: RFF EXACT ANALYTICAL DIFFERENTIATION & BESSEL BPI
+# RFF EXACT ANALYTICAL DIFFERENTIATION & BESSEL BPI
 # ==============================================================================
 
 """
@@ -208,7 +208,7 @@ function _rff_surface_derivatives(
 end
 
 # ==============================================================================
-# SECTION 3: SPECTRALGP / FFT EXACT FOURIER-DOMAIN DIFFERENTIATION
+# SPECTRALGP / FFT EXACT FOURIER-DOMAIN DIFFERENTIATION
 # ==============================================================================
 
 """
@@ -355,7 +355,7 @@ function _spectralgp_surface_derivatives(
 end
 
 # ==============================================================================
-# SECTION 4: WAVELETGP DIFFERENTIATION & TOPOGRAPHIC SYNTHESIS
+# WAVELETGP DIFFERENTIATION & TOPOGRAPHIC SYNTHESIS
 # ==============================================================================
 
 """
@@ -495,7 +495,7 @@ function _waveletgp_surface_derivatives(
 end
 
 # ==============================================================================
-# SECTION 5: SPDE FINITE ELEMENT METHOD (FEM) GRADIENTS & GRAPH CURVATURES
+# SPDE FINITE ELEMENT METHOD (FEM) GRADIENTS & GRAPH CURVATURES
 # ==============================================================================
 
 """
@@ -632,7 +632,7 @@ function _spde_surface_derivatives(
 end
 
 # ==============================================================================
-# SECTION 6: UNIVERSAL FORWARDDIFF DERIVATIVE ENGINE FOR GENERAL BASIS MODELS
+# UNIVERSAL FORWARDDIFF DERIVATIVE ENGINE FOR GENERAL BASIS MODELS
 # ==============================================================================
 
 """
@@ -679,7 +679,7 @@ function _generic_ad_surface_derivatives(
     N_pts = size(coords_mat, 1)
     M = model_obj.args.M
 
-    # 1. Resolve coordinate variable names from spatial component or model metadata
+    # Resolve coordinate variable names from spatial component or model metadata
     x_var = :s_x
     y_var = :s_y
     if !isnothing(spatial_spec) && haskey(spatial_spec.params, :positional_args)
@@ -701,7 +701,7 @@ function _generic_ad_surface_derivatives(
         end
     end
 
-    # 2. Identify required covariates or auxiliary columns
+    # Identify required covariates or auxiliary columns
     extra_cols = Dict{Symbol, Any}()
     if !isnothing(spatial_spec) && spatial_spec.component_obj isa SVC
         cov_var = spatial_spec.component_obj.covariate
@@ -870,7 +870,7 @@ function _generic_ad_surface_derivatives(
 end
 
 # ==============================================================================
-# SECTION 7: PUBLIC USER-FACING API (`TethysBayes_surface_derivatives`)
+# PUBLIC USER-FACING API (`TethysBayes_surface_derivatives`)
 # ==============================================================================
 
 """
@@ -928,7 +928,7 @@ function TethysBayes_surface_derivatives(
     M = model_obj.args.M
     spec_reg = model_obj.args.spec_registry
 
-    # 1. Identify smooth or continuous spatial component
+    # Identify smooth or continuous spatial component
     spatial_spec = nothing
     for (k, spec) in spec_reg
         if (
@@ -955,7 +955,7 @@ function TethysBayes_surface_derivatives(
         end
     end
 
-    # 2. Parse coordinate matrix
+    # Parse coordinate matrix
     coords_mat = if coords isa DataFrame
         coord_vars = if !isnothing(spatial_spec) && haskey(spatial_spec.params, :positional_args)
             Symbol.(spatial_spec.params[:positional_args])
@@ -990,7 +990,7 @@ function TethysBayes_surface_derivatives(
         error("TethysBayes_surface_derivatives requires 2D spatial coordinates (x, y).")
     end
 
-    # 3. Dispatch to specialized analytical or automatic derivative engine
+    # Dispatch to specialized analytical or automatic derivative engine
     raw_derivs = if !isnothing(spatial_spec) && spatial_spec.component_obj isa RFF
         _rff_surface_derivatives(spatial_spec, chain, coords_mat, radii; n_samples=n_samples)
     elseif !isnothing(spatial_spec) && spatial_spec.component_obj isa SpectralGP
@@ -1019,13 +1019,13 @@ function TethysBayes_surface_derivatives(
         end
     end
 
-    # 4. Compute topographic differential metrics across all posterior samples
+    # Compute topographic differential metrics across all posterior samples
     topo_samples = compute_topographic_metrics(
         raw_derivs.zx, raw_derivs.zy,
         raw_derivs.zxx, raw_derivs.zyy, raw_derivs.zxy
     )
 
-    # 5. Summarize posterior distributions
+    # Summarize posterior distributions
     function _summarize_field(field_mat::Matrix{Float64})
         means = dropdims(mean(field_mat, dims=2), dims=2)
         stds = dropdims(std(field_mat, dims=2), dims=2)
@@ -1048,7 +1048,7 @@ function TethysBayes_surface_derivatives(
         for r in radii
     )
 
-    # 6. Build summary DataFrame
+    # Build summary DataFrame
     df_out = DataFrame(
         s_x = coords_mat[:, 1],
         s_y = coords_mat[:, 2],

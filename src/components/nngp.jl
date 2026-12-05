@@ -91,7 +91,7 @@ function get_precomputes(m::NNGP, M::NamedTuple, mod_data::Dict)::NamedTuple
     data = M.data
     params = mod_data[:params]
     
-    # 1. Extract 2D Spatial Coordinates
+    # Extract 2D Spatial Coordinates
     x_col, y_col = if haskey(mod_data, :variables) && length(mod_data[:variables]) >= 2
         (Symbol(mod_data[:variables][1]), Symbol(mod_data[:variables][2]))
     elseif haskey(params, :positional_args) && length(params[:positional_args]) >= 2
@@ -104,7 +104,7 @@ function get_precomputes(m::NNGP, M::NamedTuple, mod_data::Dict)::NamedTuple
     raw_y = Float64.(data[!, y_col])
     N = length(raw_x)
 
-    # 2. Determine Spatial Ordering
+    # Determine Spatial Ordering
     order_idx = if m.order == :x
         sortperm(raw_x)
     elseif m.order == :y
@@ -119,7 +119,7 @@ function get_precomputes(m::NNGP, M::NamedTuple, mod_data::Dict)::NamedTuple
     sorted_x = raw_x[order_idx]
     sorted_y = raw_y[order_idx]
 
-    # 3. Find m-Nearest Neighbors among preceding locations
+    # Find m-Nearest Neighbors among preceding locations
     m_val = min(m.m, N - 1)
     nn_indices = Vector{Vector{Int}}(undef, N)
     nn_dists_target = Vector{Vector{Float64}}(undef, N)

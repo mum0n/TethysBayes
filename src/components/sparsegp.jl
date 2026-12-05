@@ -324,10 +324,7 @@ function get_effects(
         inducing_innovations_name = _find_parameter(p_names, string(p_names_k.innovations_inducing), k,
             is_multivariate_model)
 
-        # Only `sigma` is pinnable here: `length_scale` is
-        # `Union{Distribution, Vector{<:Distribution}}`, so a fixed value is not
-        # representable, and the inducing innovations are always sampled. A pinned `sigma` is
-        # not a chain parameter, so resolve it with the constant fallback.
+        # Resolve sigma samples from the chain or a fixed constant.
         sigma_samples_cpu = _resolve_hyper_samples(
             chain, p_names, p_names_k.sigma, m.sigma, k,
             is_multivariate_model, n_samples;

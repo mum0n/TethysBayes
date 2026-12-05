@@ -41,23 +41,23 @@ end
     sy = rand(rng, 50) .* 10.0
     df_geo = DataFrame(s_x=sx, s_y=sy, t_idx=rand(rng, 1:4, 50))
 
-    # 1. Hexagonal partitioning
+    # Hexagonal partitioning
     au_hex = TethysBayes.assign_spatial_units(sx, sy; area_method=:hexagonal, target_units=8)
     @test length(au_hex.centroids) > 0
     @test size(au_hex.W, 1) == length(au_hex.centroids)
     @test length(au_hex.s_idx) == 50
 
-    # 2. Fast Lattice partitioning
+    # Fast Lattice partitioning
     au_lat = TethysBayes.assign_spatial_units(sx, sy; area_method=:lattice, target_units=9)
     @test length(au_lat.centroids) > 0
     @test size(au_lat.W, 1) == length(au_lat.centroids)
 
-    # 3. Spatial Weights Matrix (Row standardization)
+    # Spatial Weights Matrix (Row standardization)
     W_row = TethysBayes.spatial_weights_matrix(au_hex.W; style=:row_standardized)
     @test all(r -> isapprox(r, 1.0; atol=1e-5) || isapprox(r, 0.0; atol=1e-5),
         sum(W_row, dims=2))
 
-    # 4. Spatial KNN and Radius Graphs
+    # Spatial KNN and Radius Graphs
     coords_tuple = tuple.(sx, sy)
     g_knn, W_knn = TethysBayes.spatial_knn_graph(coords_tuple, 4)
     @test Graphs.nv(g_knn) == 50
@@ -66,7 +66,7 @@ end
     g_rad, W_rad = TethysBayes.spatial_radius_graph(coords_tuple, 3.0)
     @test Graphs.nv(g_rad) == 50
 
-    # 5. Spatial Block Cross-Validation
+    # Spatial Block Cross-Validation
     folds_km = TethysBayes.spatial_block_cv(sx, sy; n_folds=5, method=:kmeans)
     @test length(folds_km) == 50
     @test length(unique(folds_km)) <= 5
@@ -74,14 +74,14 @@ end
     folds_grid = TethysBayes.spatial_block_cv(sx, sy; n_folds=4, method=:grid)
     @test length(folds_grid) == 50
 
-    # 6. Spatiotemporal Units Assignment
+    # Spatiotemporal Units Assignment
     st_res = TethysBayes.assign_spatiotemporal_units(df_geo; target_units=6, area_method=:hexagonal)
     @test length(st_res.st_idx) == 50
     @test st_res.S == length(st_res.au_spatial.centroids)
     @test st_res.T == 4
     @test st_res.scaling_factor_spatial > 0.0
 
-    # 7. Granular Polygon Sizing & Exact Count Control
+    # Granular Polygon Sizing & Exact Count Control
     au_exact = TethysBayes.assign_spatial_units(sx, sy; area_method=:cvt, target_units=7,
         exact_units=true)
     @test au_exact.n_units == 7
@@ -102,7 +102,7 @@ end
         target_units=10, min_area=2.0, merge_small_polygons=true)
     @test all(a -> a >= 2.0 || isapprox(a, 2.0; atol=1e-3), au_min_area.areas)
 
-    # 8. Hexagonal Gridding Unaggregated Regular Polygons & Observation Preservation
+    # Hexagonal Gridding Unaggregated Regular Polygons & Observation Preservation
     rng_hex = MersenneTwister(42)
     n_hex = 300
     df_hex = DataFrame(

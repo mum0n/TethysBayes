@@ -7,7 +7,7 @@ denoised/noisy point predictions, WAIC computation, and MCMC convergence diagnos
 Version: v1.0.0
 """
 # ==============================================================================
-# SECTION 1: CORE UTILITIES FOR PARAMETER EXTRACTION
+# CORE UTILITIES FOR PARAMETER EXTRACTION
 # ==============================================================================
 
 """
@@ -79,7 +79,7 @@ end
 """
     _get_chain_n_samples(chain::Any)::Int
 
-Robustly extracts the total number of posterior samples from any chain type
+Extracts the total number of posterior samples from any supported chain container
 (`VNChain`, `FlexiChain`, `MCMCChains.Chains`, `DataFrame`, `Dict`, `NamedTuple`).
 """
 function _get_chain_n_samples(chain::Any)::Int
@@ -121,34 +121,16 @@ function _get_chain_n_samples(chain::Any)::Int
 end
 
 """
-    _resolve_hyper_samples(chain, p_names, target, value, k, is_multivariate_model, n_samples)
+    _resolve_hyper_samples(chain, p_names, target, value, k, is_multivariate_model, n_samples;
+        as_matrix=false)
 
-Posterior draws for one scalar hyperparameter of a component, or `nothing` when it cannot be
-resolved.
+Resolves posterior draws for a scalar component hyperparameter, or returns `nothing` when the
+parameter is neither present in `chain` nor fixed to a `Real` constant.
 
-**Why this exists.** Every component's `get_effects` used to bail to a zero matrix whenever a
-hyperparameter it needed was missing from the chain:
-
-    sigma_name = _find_parameter(p_names, string(p_names_k.sigma), k, is_multivariate_model)
-    if isempty(sigma_name)
-        @warn "Parameters for ... not found. Returning zero-matrix."
-        push!(structured_effects, zeros(Float64, n_obs_full, n_samples))
-        continue
-    end
-
-That conflates two unrelated situations. A hyperparameter the user **pinned to a constant** is
-not a chain parameter at all: `_prior_or_constant` emits `name = value` rather than a
-`~` statement, so DynamicPPL never records it and `_find_parameter` can never find it. Those
-runs were reconstructing a **zero field with only a warning** -- silently wrong, for exactly
-the configuration a user pins a hyperparameter in order to hold it fixed. The 51 sites that
-carried this pattern are listed in `todo.md`; the failure was confirmed end-to-end for `FITC`,
-`ICAR` and `BYM2`.
-
-So: look the parameter up first, and if it is absent, fall back to the component's own
-declared value when that is a `Real`. A pinned hyperparameter has no posterior variation by
-construction, so replicating the constant across draws is the exact answer, not an
-approximation. `nothing` is returned only when the hyperparameter is genuinely unresolvable --
-neither a chain parameter nor a constant -- and only then is a zero matrix defensible.
+When a hyperparameter is fixed to a `Real` constant in the model specification, DynamicPPL
+does not record it in `chain`; replicating the constant across all `n_samples` draws yields
+the exact degenerate posterior distribution. Returns `nothing` only when the parameter is
+genuinely absent from both `chain` and the component specification.
 """
 function _resolve_hyper_samples(
     chain, p_names, target, value, k, is_multivariate_model::Bool, n_samples::Integer;
@@ -191,7 +173,7 @@ function _find_parameter(
         r"^:+" => "")
     p_names_str = [replace(string(n), r"^Parameter\((.*)\)$" => s"\1", r"^parameters\." => "", r"^:+" => "") for n in p_names]
 
-    # Priority 1: Exact match with outcome index suffix (e.g., "sigma_s_idx_1").
+    # Exact match with outcome index suffix (e.g., "sigma_s_idx_1").
     if is_multivariate_model && !isnothing(outcome_idx)
         specific_name_with_k_suffix = "$(base_str)_$(outcome_idx)"
         if specific_name_with_k_suffix in p_names_str
@@ -204,18 +186,18 @@ function _find_parameter(
         end
     end
 
-    # Priority 2: Exact match for the base name
+    # Exact match for the base name
     if base_str in p_names_str
         return base_str
     end
 
-    # Priority 3: Check for any bracketed indexed versions of the base name.
+    # Check for any bracketed indexed versions of the base name.
     re_indexed_any = Regex("^" * escape_string(base_str) * "\\[\\d+\\]")
     if any(n -> occursin(re_indexed_any, n), p_names_str)
         return base_str
     end
 
-    # Priority 4: Substring match (return cleaned base_str)
+    # Substring match (return cleaned base_str)
     for n in p_names_str
         if occursin(base_str, n)
             return base_str
@@ -275,7 +257,7 @@ end
 """
     extract_chain_scalar(chain, param_prefix::Union{String, Symbol}; default=nothing)
 
-Robustly extracts a scalar parameter vector across all posterior draws in an MCMC chain,
+Extracts a scalar parameter vector across all posterior draws in an MCMC chain,
 supporting `VNChain`, `FlexiChain`, `Chains`, `DataFrame`, `Dict`, and `NamedTuple`.
 
 # Arguments
@@ -293,7 +275,7 @@ function extract_chain_scalar(
 )::Vector{Float64}
     pref_str = string(param_prefix)
 
-    # 1. Direct key lookup for Dict / NamedTuple
+    # Direct key lookup for Dict / NamedTuple
     if chain isa NamedTuple || chain isa AbstractDict
         for (k, v) in pairs(chain)
             sk = string(k)
@@ -303,7 +285,7 @@ function extract_chain_scalar(
         end
     end
 
-    # 2. Extract clean parameter names
+    # Extract clean parameter names
     p_names = _get_clean_chain_param_names(chain)
     matched = _find_parameter(p_names, pref_str, 1, false)
 
@@ -311,7 +293,7 @@ function extract_chain_scalar(
         return get_params_vector(chain, matched, 1)[:, 1]
     end
 
-    # 3. Check for common prefix variants
+    # Check for common prefix variants
     for candidate in ["$(pref_str)_s_idx", "$(pref_str)_t_idx"]
         m_cand = _find_parameter(p_names, candidate, 1, false)
         if !isempty(m_cand)
@@ -319,7 +301,7 @@ function extract_chain_scalar(
         end
     end
 
-    # 4. Handle default or informative error
+    # Handle default or error
     if !isnothing(default)
         n_s = _get_chain_n_samples(chain)
         return default isa AbstractVector ? Float64.(default) : fill(Float64(default), n_s)
@@ -360,7 +342,7 @@ function _summarize_effects_registry(registry, M, outcomes_N, alpha)
     summarized_registry = Dict{Symbol, Any}()
     mixed_effects_summaries = Dict{Symbol, Any}()
 
-    # 1. Summarize Component Effects
+    # Summarize Component Effects
     comp_dict = haskey(registry, :components) ? registry.components : Dict{Symbol, Any}()
     for (key, effects) in pairs(comp_dict)
         spec_idx = findfirst(s -> s.key == key, M.components)
@@ -411,7 +393,7 @@ function _summarize_effects_registry(registry, M, outcomes_N, alpha)
         summarized_registry[:mixed_effects] = NamedTuple(mixed_effects_summaries)
     end
 
-    # 2. Summarize Spatiotemporal Interaction Effects
+    # Summarize Spatiotemporal Interaction Effects
     if haskey(registry, :st_interaction) && !isempty(registry.st_interaction) && !all(iszero,
         registry.st_interaction)
         st_mat = registry.st_interaction
@@ -420,7 +402,7 @@ function _summarize_effects_registry(registry, M, outcomes_N, alpha)
             alpha=alpha)
     end
 
-    # 3. Summarize Fixed Effects
+    # Summarize Fixed Effects
     if haskey(registry, :fixed_effects) && !isempty(registry.fixed_effects) && !all(iszero,
         registry.fixed_effects)
         fe_mat = registry.fixed_effects
@@ -428,7 +410,7 @@ function _summarize_effects_registry(registry, M, outcomes_N, alpha)
             alpha=alpha) for k in 1:outcomes_N] : summarize_array(fe_mat[:, :, 1], alpha=alpha)
     end
 
-    # 4. Summarize Intercept
+    # Summarize Intercept
     if haskey(registry, :intercept) && !isempty(registry.intercept) && !all(iszero,
         registry.intercept)
         int_mat = registry.intercept
@@ -643,28 +625,28 @@ function _reconstruct(
     arch::UnivariateArchitecture, mode::String, chain, M::NamedTuple, PS,
     alpha::Float64; prefix::String = ""
 )
-    # --- 1. Metadata and Dimension Discovery ---
+    # --- Metadata and Dimension Discovery ---
     n_samples_val = _get_chain_n_samples(chain)
     N_tot_val = isnothing(PS) ? M.y_N : M.y_N + PS.y_N
     outcomes_N_val = 1 # For univariate, this is always 1.
 
-    # --- 2. Latent Field Reconstruction ---
+    # --- Latent Field Reconstruction ---
     registry = _discover_component_realizations(
         chain, M, PS, n_samples_val, outcomes_N_val, N_tot_val; prefix = prefix
     )
 
-    # --- 3. Linear Predictor Assembly ---
+    # --- Linear Predictor Assembly ---
     eta_post_3d = _modular_eta_assembly(registry, M, PS, n_samples_val, outcomes_N_val)
     
     # Extract the 2D matrix for the single outcome
     eta_post_2d = eta_post_3d[:, :, 1]
 
-    # --- 4. Prediction and Log-Likelihood Calculation ---
+    # --- Prediction and Log-Likelihood Calculation ---
     pred_results = _process_ll_and_predictions(
         eta_post_2d, chain, M, PS, outcomes_N_val, 1; prefix = prefix
     )
 
-    # --- 5. Final Result Consolidation ---
+    # --- Final Result Consolidation ---
     pstats = (
         effects=_summarize_effects_registry(registry, M, outcomes_N_val, alpha),
         predictions_denoised=summarize_predictions(pred_results.p_denoised; alpha=alpha),
@@ -684,17 +666,17 @@ function _reconstruct(
     arch::MultivariateArchitecture, mode::String, chain, M::NamedTuple, PS,
     alpha::Float64; prefix::String = ""
 )
-    # --- 1. Metadata and Dimension Discovery ---
+    # --- Metadata and Dimension Discovery ---
     n_samples_val = _get_chain_n_samples(chain)
     N_tot_val = isnothing(PS) ? M.y_N : M.y_N + PS.y_N
     outcomes_N_val = M.outcomes_N
 
-    # --- 2. Latent Field Reconstruction ---
+    # --- Latent Field Reconstruction ---
     registry = _discover_component_realizations(
         chain, M, PS, n_samples_val, outcomes_N_val, N_tot_val; prefix = prefix
     )
   
-    # --- 3. Linear Predictor Assembly ---
+    # --- Linear Predictor Assembly ---
     eta_latent_post = _modular_eta_assembly(registry, M, PS, n_samples_val, outcomes_N_val)
 
     is_multinomial_model = get(M, :is_multinomial, false) || any(
@@ -744,14 +726,10 @@ function _reconstruct(
         return pstats
     end
 
-    # --- 4. Correlation Structure ---
-    # The generated model does NOT rotate the linear predictor: for the joint Gaussian the
-    # correlation lives in the residual covariance (D R D), not in the mean. Reconstruction
-    # must mirror that exactly. Rotating here as well would put the two in different
-    # outcome bases -- the exact mismatch that M2a was opened to remove.
-    #
-    # The factor is still extracted, and passed to the likelihood construction below, which
-    # is where it belongs.
+    # --- Correlation Structure ---
+    # For joint multivariate Gaussian models, cross-outcome correlation resides in the
+    # residual covariance D R D rather than in a linear-predictor rotation. The Cholesky
+    # factor is extracted and passed to the joint likelihood below.
     correlation_cholesky_name = !isempty(prefix) ? "L_corr_$(prefix)" : "correlation_cholesky"
     L_corr_samples = get_params_matrix(chain, correlation_cholesky_name, outcomes_N_val * outcomes_N_val)
     if isempty(L_corr_samples) && !isempty(prefix)
@@ -759,7 +737,7 @@ function _reconstruct(
     end
     eta_post = eta_latent_post
 
-    # --- 5. Prediction and Log-Likelihood Calculation ---
+    # --- Prediction and Log-Likelihood Calculation ---
     all_pred_results = [
         _process_ll_and_predictions(
             eta_post[:, :, k], chain, M, PS, outcomes_N_val, k; prefix = prefix
@@ -773,33 +751,23 @@ function _reconstruct(
     raw_noisy = [res.p_noisy for res in all_pred_results]
     all_log_lik = hcat([res.log_lik for res in all_pred_results]...)
 
-    # --- 5b. Joint (multivariate-Gaussian) noisy draws ---
-    # `_process_ll_and_predictions` builds one SCALAR likelihood per outcome, so for a
-    # multivariate Gaussian it drew each outcome independently and threw away the residual
-    # correlation the model fits. That path is skipped for such models, leaving `p_noisy`
-    # uninitialised -- so the noisy summaries MUST be computed after this block, not
-    # before, or `summarize_array` reads uninitialised memory and reports NaN.
-    # `nothing` (i.e. the per-outcome draws and their summaries are kept) for every other
-    # family, where rotating the mean -- not a covariance -- carries the correlation.
+    # --- Joint Multivariate-Gaussian Noisy Draws ---
+    # Joint Gaussian models skip the per-outcome scalar noisy path above and populate
+    # `raw_noisy` and `all_log_lik` jointly from MvNormal(eta, D R D). Summaries are
+    # computed after this substitution.
     joint = _joint_noisy_draws_if_applicable(
         eta_post, L_corr_samples, chain, M, outcomes_N_val, n_samples_val, prefix
     )
     if !isnothing(joint)
         joint_noisy, joint_log_lik = joint
         raw_noisy = [joint_noisy[:, :, k] for k in 1:outcomes_N_val]
-        # The per-outcome log-likelihood was skipped for this model, so substitute the joint
-        # one -- it is the JOINT logpdf on the training rows, not a sum of marginals, or
-        # WAIC would be computed for a factorised model that is no longer the one fitted.
-        # Gated on shape rather than on `isnothing(PS)`: the per-outcome path allocates
-        # `log_lik` uninitialised and skips filling it, so an un-substituted joint model
-        # reports an all-NaN WAIC.
         if !isempty(joint_log_lik) && size(joint_log_lik, 1) == size(all_log_lik, 1)
             all_log_lik = joint_log_lik
         end
     end
     p_noisy_summaries = [summarize_array(a, alpha=alpha) for a in raw_noisy]
 
-    # --- 6. Final Result Consolidation ---
+    # --- Final Result Consolidation ---
     pstats = (
         effects=_summarize_effects_registry(registry, M, outcomes_N_val, alpha),
         predictions_denoised=p_denoised_summaries,
@@ -959,17 +927,17 @@ function _reconstruct(
     N_tot = isnothing(PS) ? M.y_N : M.y_N + PS.y_N
     outcomes_N = M.outcomes_N
 
-    # 1. Reconstruct full hierarchical eta (including all nested cascading levels)
+    # Reconstruct full hierarchical eta (including all nested cascading levels)
     eta_main = _assemble_hierarchical_eta(
         chain, M, PS, n_samples, outcomes_N, N_tot; prefix = prefix
     )
 
-    # 2. Main model registry for effects summary
+    # Main model registry for effects summary
     main_registry = _discover_component_realizations(
         chain, M, PS, n_samples, outcomes_N, N_tot; prefix = prefix
     )
 
-    # 3. Individual reconstruction summaries for sub-models
+    # Individual reconstruction summaries for sub-models
     nested_results = Dict{Symbol, Any}()
     if haskey(M, :nested_components)
         for (key, sub_M) in M.nested_components
@@ -998,7 +966,7 @@ function _reconstruct(
         end
     end
 
-    # 4. Apply correlation and generate predictions for the final main model
+    # Apply correlation and generate predictions for the final main model
     eta_final = _apply_multivariate_correlation(eta_main, chain, outcomes_N)
     
     if outcomes_N > 1
@@ -1068,12 +1036,12 @@ function _modular_eta_assembly(registry, M, PS, n_samples, outcomes_N)
     N_tot = isnothing(PS) ? M.y_N : M.y_N + PS.y_N
     eta_latent = zeros(Float64, N_tot, n_samples, outcomes_N)
 
-    # --- 1. Add Intercept ---
+    # --- Add Intercept ---
     # registry.intercept is [n_samples x outcomes_N]. Reshape to [1 x n_samples x
     #   outcomes_N] for broadcasting.
     eta_latent .+= reshape(registry.intercept, 1, n_samples, outcomes_N)
 
-    # --- 2. Add Fixed Effects ---
+    # --- Add Fixed Effects ---
     if haskey(registry, :fixed_effects) && size(registry.fixed_effects, 1) > 0
         Xfixed_full = if isnothing(PS)
             M.Xfixed
@@ -1196,20 +1164,9 @@ function _modular_eta_assembly(registry, M, PS, n_samples, outcomes_N)
         end
     end
 
-    # Apply the Householder reflection LAST, mirroring the generated model, where
-    # `eta = eta * H_reflection` is the final update before the likelihood (model.jl:4294,
-    # pushed after offsets, fixed effects, component updates and the spatiotemporal
-    # interaction). A rotation does not commute with the additive terms, so the position
-    # matters: it must come after `log_offsets` above, not before.
-    #
-    # Previously the reflection was computed into the registry and never read, so every
-    # reconstructed field, prediction, log-likelihood and WAIC was produced in a different
-    # outcome basis than the one the model was actually fitted in.
-    #
-    # The guard must mirror the condition at line 563 that actually *fits* a reflection.
-    # `householder_effects_samples` is declared as a zeros array at line 562, before that
-    # branch, and the key is therefore always present in the registry -- gating on the key
-    # alone multiplies eta by zero and silently zeroes every multivariate prediction.
+    # Apply the Householder reflection after all additive terms (including log_offsets),
+    # mirroring the evaluation order `eta = eta * H_reflection` in the generated model.
+    # Guard matches the fitting condition since `householder_reflection` is pre-allocated as zeros.
     if outcomes_N > 1 && get(M, :spectral_orientation, false) &&
             get(M, :model_arch, "") == "multivariate" &&
             haskey(registry, :householder_reflection)
@@ -1312,16 +1269,9 @@ function _process_ll_and_predictions(
         ones(Int, N_tot)
     end
 
-    # --- Hurdle and dispersion parameters (L2) ---
-    # The model fits these (model.jl:5299 samples `lik_phi_hurdle`, model.jl:5317 samples
-    # `lik_extra_params`, passed through at 5471/5483) but they were never threaded to the
-    # likelihood below, so it silently fell back to `phi_hurdle = -Inf` and
-    # `extra_params = nothing` -- i.e. hardcoded alpha=1.0 / phi=10.0 / nu=5.0. Every
-    # pointwise log-likelihood and noisy draw was then for a different model than the one
-    # that was fitted. A family that does not use them simply has no such parameter in the
-    # chain, in which case the previous default is kept and is correct.
-    #
-    # Extracted before `p_denoised_samples`, which needs `phi_hurdle_samples`.
+    # --- Hurdle and dispersion parameters ---
+    # Optional parameters present only when fitted by the corresponding likelihood family;
+    # defaults (-Inf for hurdle, NaN for extra_params) preserve inactive/family-default behavior.
     phi_hurdle_name = !isempty(prefix) ? "lik_phi_hurdle_$(prefix)" : "lik_phi_hurdle"
     extra_params_name = !isempty(prefix) ? "lik_extra_params_$(prefix)" : "lik_extra_params"
     phi_hurdle_samples = _optional_param_matrix(
@@ -1387,15 +1337,8 @@ function _process_ll_and_predictions(
         ones(Float64, n_samples, outcomes_N)
     end
 
-    # A joint multivariate Gaussian draws each observation from ONE `MvNormal`, which needs
-    # the full K-vector of etas -- but this function is handed outcome `k` alone. Building a
-    # scalar likelihood for an `mvnormal` family is an outright type error
-    # (`Cannot convert Vector{Float64} to Float64`), so skip the scalar work below and let
-    # the caller (`_reconstruct`) fill `p_noisy` and `log_lik` from the joint draw. The
-    # denoised pass above is per-outcome and still correct, so it is not skipped.
-    #
-    # A marginal draw would look correct and silently discard the fitted correlation, which
-    # is the defect this whole path exists to close.
+    # Joint multivariate Gaussian models require the full K-vector of linear predictors per
+    # observation; skip the scalar per-outcome noisy/logpdf loop and delegate to `_joint_noisy_draws`.
     joint_model = _is_joint_gaussian_model(M, outcomes_N)
 
     for s in 1:n_samples
@@ -1403,11 +1346,8 @@ function _process_ll_and_predictions(
         y_sigma_s = y_sigma_samples[s, k]
         r_nb_s = r_nb_samples[s, k]
         
-        # Explicitly loop to avoid broadcasting issues with keyword arguments.
-        # `phi_zi` must carry the -Inf "inactive" sentinel when zero-inflation is off: the
-        # likelihood treats any value > -Inf as an active ZI, and `TethysBayes_Likelihood` rejects
-        # ZI together with a hurdle (likelihoods.jl:499-510). Passing 0.0 unconditionally
-        # made every hurdle model fail validation.
+        # Explicit loop avoids keyword-argument broadcasting issues; `phi_zi = -Inf` marks
+        # zero-inflation as inactive so hurdle validation remains mutually exclusive.
         if joint_model
             continue
         end
@@ -1486,22 +1426,15 @@ end
 
 
 """
-    _joint_noisy_draws(eta_post, L_corr_samples, y_sigma_samples, N_tot, n_samples, outcomes_N)
+    _joint_noisy_draws(eta_post, L_corr_samples, y_sigma_samples, N_tot, n_samples, outcomes_N,
+        M, N_train)
 
-Joint draws of the noisy multivariate-Gaussian prediction, returned as an
-`N_tot x n_samples x outcomes_N` array.
+Generates joint noisy draws and joint training log-likelihoods for a multivariate Gaussian
+model with residual covariance ``D R D``, where ``D = \\mathrm{diag}(\\sigma_y)`` and
+``R = L_{\\text{corr}} L_{\\text{corr}}^\\top``.
 
-`eta_post` is `N_tot x n_samples x outcomes_N`. The generated model does **not** rotate the
-mean: for the joint Gaussian the correlation lives in the residual covariance `D R D`, so
-each observation must be drawn once from a single `MvNormal`, not once per outcome.
-
-Drawing per outcome instead is what made predictions silently lose their correlation: the
-marginals look right, which is exactly why the defect survived. The output is still
-*stored* per outcome (so `summarize_array` and the public result shape are unchanged), but
-the draws are correlated, so `raw_predictions_noisy` now carries the joint structure.
-
-Returns `nothing` when the model is not a plain multivariate Gaussian, so the caller falls
-back to the per-outcome path.
+Returns `(joint, log_lik)` where `joint` has shape `(N_tot, n_samples, outcomes_N)` and
+`log_lik` has shape `(N_train, n_samples)`.
 """
 function _joint_noisy_draws(
     eta_post::AbstractArray, L_corr_samples::AbstractMatrix,
@@ -1509,9 +1442,7 @@ function _joint_noisy_draws(
     M, N_train::Int
 )
     joint = Array{Float64}(undef, N_tot, n_samples, outcomes_N)
-    # Joint log-likelihood on the training rows. Must be the JOINT logpdf, not the sum of
-    # marginals, or WAIC would be computed for a factorised model that is no longer the one
-    # being fitted. Left at zero by the per-outcome path, which is skipped for this model.
+    # Joint multivariate log-likelihood on training rows for WAIC consistency.
     log_lik = zeros(Float64, N_train, n_samples)
     for s in 1:n_samples
         L_s = reshape(L_corr_samples[s, :], outcomes_N, outcomes_N)
@@ -1564,7 +1495,7 @@ function _process_multinomial_predictions(
 
     y_obs_train = M.y_obs
 
-    # 1. Denoised simplex probabilities [N_tot, K_tot, n_samples]
+    # Denoised simplex probabilities [N_tot, K_tot, n_samples]
     p_denoised_samples = zeros(Float64, N_tot, K_tot, n_samples)
     for s in 1:n_samples 
         for i in 1:N_tot
@@ -1577,7 +1508,7 @@ function _process_multinomial_predictions(
         end
     end
 
-    # 2. Noisy predictions and pointwise log-likelihood
+    # Noisy predictions and pointwise log-likelihood
     log_lik_samples = zeros(Float64, N_train, n_samples)
 
     if fam == :categorical
@@ -1752,10 +1683,7 @@ function _apply_link_and_lik(family::String, eta::AbstractArray, use_zi::Bool, p
     trials=nothing; phi_hurdle = -Inf)
     local mu
     if family in ["poisson", "negbin", "gamma", "exponential", "inverse_gaussian", "pareto", "lognormal"]
-        # Must use the SAME bound as `get_dist_ref` in likelihoods.jl, or the reported
-        # denoised mean and the mean of its own simulated noise disagree in the tails.
-        # See `ETA_CLAMP_BOUND`: these were 20 and 30, giving an e^10 discrepancy for
-        # eta in (20, 30]. (L8)
+        # Shares `ETA_CLAMP_BOUND` with `get_dist_ref` in likelihoods.jl for tail consistency.
         clamped_eta = clamp.(eta, -ETA_CLAMP_BOUND, ETA_CLAMP_BOUND)
         mu = exp.(clamped_eta)
     elseif family in ["bernoulli", "beta"]
@@ -1769,11 +1697,7 @@ function _apply_link_and_lik(family::String, eta::AbstractArray, use_zi::Bool, p
     if use_zi
         mu = (1.0 .- phi) .* mu
     end
-    # A hurdle places probability `phi_hurdle` on the hurdle value, so the population mean is
-    # `(1 - phi_hurdle) * E[y | not hurdle]` -- the same combination the kernels use
-    # (likelihoods.jl:675). Without this branch `p_denoised` reported the above-hurdle
-    # conditional mean as though it were the population mean. The `-Inf` default means the
-    # hurdle is inactive and must leave the mean untouched, mirroring how the kernels gate it.
+    # Hurdle population mean: (1 - phi_hurdle) * E[y | above hurdle]; `-Inf` denotes inactive.
     if phi_hurdle > -Inf
         mu = (1.0 .- phi_hurdle) .* mu
     end
@@ -1784,56 +1708,31 @@ end
     post_stratification_weights(M, strata_ids, samples_denoised, totals;
         normalize=true)
 
-**Model-based post-stratification weights**, one column per posterior draw.
+Computes model-based post-stratification weights per posterior draw such that, for every
+stratum ``h`` and draw ``s``,
 
-Returns a matrix \`[n_obs x n_samples]\` such that, within every stratum \$h\$ and every
-draw \$s\$,
+```math
+\\sum_{i \\in h} w_{i, s} \\hat{y}_{i, s} = T_h
+```
 
-sum over i in h of  w[i,s] * yhat[i,s]  ==  T[h]
+where ``T_h`` is the externally supplied control total for stratum ``h`` and
+``\\hat{y}_{i, s}`` is the denoised model prediction.
 
-where \$T_h\$ is the **externally known** total for that stratum and
-\$\\hat{y}_{i,s}\$ is the model's posterior prediction. That identity is the whole
-definition of post-stratification: the weight rescales the model's stratum total onto the
-known external total, so a weighted re-analysis reproduces the external control totals.
+# Arguments
+- `M`: Model configuration, used for `:s_idx` when `strata_ids` is `nothing`.
+- `strata_ids`: Stratum label per observation (defaults to `M.s_idx`).
+- `samples_denoised`: Matrix `[n_obs x n_samples]` of posterior denoised predictions.
+- `totals`: External stratum totals as a `Dict`/`NamedTuple` keyed by stratum, or a vector
+  ordered to match `unique(strata_ids)`. Passing `nothing` disables post-stratification and
+  returns `nothing`.
+- `normalize::Bool`: When `true` (default), divides each draw's weight vector by its mean
+  so weights average to 1 for relative reweighting; set `normalize=false` for exact
+  reconciliation to the external totals ``T_h``.
 
-## What this replaces, and why
-
-The previous implementation computed \`w_i = stratum_mean / pred_i\` — the mean prediction
-across a stratum divided by each unit's own prediction. That is **not**
-post-stratification and cannot be made into it:
-
-- it references **no external total at all**, so there is nothing to calibrate against;
-- the weights are not constant within a stratum, so they cannot shift a stratum total;
-- as a reweighting they satisfy no useful property, and for observations near zero the
-  ratio is dominated by the guard constant in the denominator.
-
-It is retained in name only; the function now requires the external totals, because
-post-stratification without a target is not post-stratification. **Callers that do not
-supply \`totals\` get \`nothing\`, not a number** — previously they got a number that looked
-authoritative and was meaningless.
-
-## Arguments
-- `M`: model configuration, used only for its spatial index when `strata_ids` is omitted.
-- `strata_ids`: stratum label per observation. Defaults to \`M.s_idx\`.
-- `samples_denoised`: \`[n_obs x n_samples]\$ posterior predictions.
-- `totals`: the external stratum totals, as a \`Dict\`/\`NamedTuple\` keyed by stratum, or a
-  vector ordered to match \`unique(strata_ids)\`. \`nothing\` disables post-stratification.
-- `normalize`: divide by the mean weight so the weights average 1, making them read as
-  "relative to an unweighted analysis".
-
-  ⚠️ This rescales the weighted totals by a single common factor, so the identity above
-  becomes `sum_{i in h} w[i,s]*yhat[i,s] == T[h] / c` for a common `c`. **Use
-  `normalize=false` when you need exact reconciliation to the external totals** — which is
-  the point of post-stratification. `normalize=true` is the right choice when the weights
-  are used for a *relative* reweighting (a weighted mean, a weighted fit, or comparing a
-  weighted analysis against an unweighted one), where a common factor cancels.
-
-## Returns
-\`[n_obs x n_samples]\` of weights, or \`nothing\` when no external totals are available.
-
-A draw whose stratum total is zero or non-finite gets \`NaN\` rather than a fabricated
-weight, because a silently-chosen substitute for a degenerate total would bias exactly the
-reweighted quantity it is meant to correct.
+# Returns
+- `Matrix{Float64}` of size `(n_obs, n_samples)`, or `nothing` when external totals or
+  stratum labels are unavailable. Stratum-draw combinations with zero or non-finite predicted
+  totals are assigned `NaN`.
 """
 function post_stratification_weights(
     M,
@@ -2061,7 +1960,7 @@ function model_results_comprehensive(model::DynamicPPL.Model, chain; data=nothin
     end
     n_samples = _get_chain_n_samples(chain)
     
-    # --- 1. Metadata and Architecture Extraction ---
+    # --- Metadata and Architecture Extraction ---
     M = model.args.M
     y_obs = M.y_obs
     raw_arch = get(M, :model_arch, "univariate")
@@ -2075,18 +1974,12 @@ function model_results_comprehensive(model::DynamicPPL.Model, chain; data=nothin
         UnivariateArchitecture()
     end
 
-    # --- 2. Core Reconstruction ---
+    # --- Core Reconstruction ---
     res = _reconstruct(arch_type, "model_results", chain, M, nothing, alpha)
 
-    # --- 2.5 Post-Stratification Weight Calculation (if applicable) ---
-    #
-    # Weights are only defined when the caller supplies externally known stratum totals.
-    # They are returned in `draws_obj.weights` for a downstream reweighted analysis; note
-    # that this function does NOT itself reweight anything -- applying the weights is the
-    # caller's step, and the weights satisfy
-    #     sum_{i in h} w[i, s] * yhat[i, s] == T[h]
-    # for every stratum h and draw s, which is what makes that reweighting reconcile to
-    # the external totals.
+    # --- Post-Stratification Weight Calculation (if external totals supplied) ---
+    # Weights satisfy sum_{i in h} w[i, s] * yhat[i, s] == T[h] and are returned in
+    # `draws.weights` without modifying the unweighted posterior predictions.
     post_strat_weights = nothing
 
     local M_for_post_strat = M
@@ -2113,7 +2006,7 @@ function model_results_comprehensive(model::DynamicPPL.Model, chain; data=nothin
             M_for_post_strat, get(M, :s_idx, nothing), samples_denoised, strata_totals)
     end
 
-    # --- 3. Performance Metric Calculation ---
+    # --- Performance Metric Calculation ---
     pred_summary = res.predictions_denoised
     local rmse_val, r_pearson
     if is_multinomial_model
@@ -2163,8 +2056,7 @@ function model_results_comprehensive(model::DynamicPPL.Model, chain; data=nothin
         end
     end
 
-    # --- 4. MCMC Diagnostics ---
-    # --- 4. MCMC Diagnostics (Pooled across all chains) ---
+    # --- MCMC Diagnostics (Pooled across all chains) ---
     df_stats = _compute_direct_parameter_summary(chain, model; alpha=alpha)
 
     mean_rhat, min_ess, sampling_time = 1.0, 0.0, 0.0 
@@ -2182,7 +2074,7 @@ function model_results_comprehensive(model::DynamicPPL.Model, chain; data=nothin
         sampling_time = (chain.info.stop_time - chain.info.start_time)
     end
     
-    # --- 5. Final Assembly (Structured Analytical Results) ---
+    # --- Final Assembly (Structured Analytical Results) ---
     y_obs_clean = if is_multinomial_model
         y_obs
     elseif arch_type isa MultivariateArchitecture
@@ -2532,13 +2424,13 @@ and new input observations `new_data`. Automatically resolves and maps user-supp
 and temporal variable names to 1-based internal indices.
 """
 function _prepare_prediction_inputs(M_train, new_data::DataFrame)::NamedTuple
-    # 1. Initialize the Prediction Set (PS) configuration
+    # Initialize the Prediction Set (PS) configuration
     PS_dict = Dict(pairs(M_train))
     PS_dict[:data] = new_data
     PS_dict[:y_obs] = zeros(nrow(new_data)) # Placeholder
     PS_dict[:y_N] = nrow(new_data)
 
-    # 2. Re-create fixed effects design matrix for the new data
+    # Re-create fixed effects design matrix for the new data
     if haskey(M_train, :formula)
         decomposed_formula = decompose_TethysBayes_formula(M_train.formula, M_train.data)
         
@@ -2565,7 +2457,7 @@ function _prepare_prediction_inputs(M_train, new_data::DataFrame)::NamedTuple
         end
     end
 
-    # 3. Update indices and offsets from new_data
+    # Update indices and offsets from new_data
     if haskey(M_train, :s_idx_var) && hasproperty(new_data, M_train.s_idx_var)
         raw_new_s = new_data[!, M_train.s_idx_var]
         if haskey(M_train, :s_values) && !isnothing(M_train.s_values)
@@ -2636,7 +2528,7 @@ function _prepare_prediction_inputs(M_train, new_data::DataFrame)::NamedTuple
         end
     end
 
-    # 4. Re-create basis matrices for smoothers on the new data
+    # Re-create basis matrices for smoothers on the new data
     if haskey(M_train, :components)
         ps_basis_registry = Dict{Symbol, Any}()
         smooth_specs = filter(s -> s.structure == :smooth, M_train.components)
@@ -2674,7 +2566,7 @@ function _prepare_prediction_inputs(M_train, new_data::DataFrame)::NamedTuple
         PS_dict[:basis_matrices] = ps_basis_registry
     end
 
-    # 5. Create prediction sets for nested sub-models
+    # Create prediction sets for nested sub-models
     if haskey(M_train, :nested_components) && !isempty(M_train.nested_components)
         PS_dict[:nested_prediction_sets] = Dict{Symbol, Any}()
         for (key, sub_M) in M_train.nested_components
@@ -2732,7 +2624,7 @@ function _prepare_prediction_inputs(M_train, new_data::DataFrame)::NamedTuple
         end
     end
 
-    # 6. Finalize PS
+    # Finalize PS
     return NamedTuple(PS_dict)
 end
 
@@ -2779,7 +2671,7 @@ function predict(model_obj::DynamicPPL.Model, chain, new_data::DataFrame; n_samp
 
     res = _reconstruct(arch_type, "prediction", chain, M_train, PS, alpha)
 
-    # 7. Slice the prediction part from the full summary and sample matrices
+    # Slice the prediction part from the full summary and sample matrices
     N_train = M_train.y_N
     
     function slice_summary(summary, raw_samples)
@@ -3106,11 +2998,11 @@ Predictive Density (ELPD) and provides a statistical basis for model selection.
 function compare_models(loo_a_report, loo_b_report; model_names=["Model_A", "Model_B"])
     println("--- Starting TethysBayes Model Comparison ---")
 
-    # 1. LOO Object Extraction
+    # LOO Object Extraction
     loo_a = loo_a_report.loo_obj
     loo_b = loo_b_report.loo_obj
 
-    # 2. Formal Selection Metric Calculation
+    # Formal Selection Metric Calculation
     comparison_stats = nothing
     try
         comparison_stats = compare([loo_a, loo_b])
@@ -3119,13 +3011,13 @@ function compare_models(loo_a_report, loo_b_report; model_names=["Model_A", "Mod
         return nothing
     end
 
-    # 3. Parameter and Diagnostic Extraction
+    # Parameter and Diagnostic Extraction
     p_loo_a = loo_a_report.metrics.p_loo
     p_loo_b = loo_b_report.metrics.p_loo
     elpd_a = loo_a_report.metrics.elpd
     elpd_b = loo_b_report.metrics.elpd
 
-    # 4. Report Generation
+    # Report Generation
     println("\n--- TethysBayes Model Selection Registry ---")
     println("Model A (", model_names[1], "): ELPD = ", round(elpd_a, digits=2), " | p_loo = ",
         round(p_loo_a, digits=2))
@@ -3142,7 +3034,7 @@ function compare_models(loo_a_report, loo_b_report; model_names=["Model_A", "Mod
         println("CONCLUSION: Competing models provide indistinguishable predictive density.")
     end
 
-    # 5. Table Construction
+    # Table Construction
     comparison_df = DataFrame(
         Metric = ["ELPD (LOO)", "Effective Parameters (p_loo)", "LOO-IC"],
         Model_A = [elpd_a, p_loo_a, loo_a_report.metrics.looic],

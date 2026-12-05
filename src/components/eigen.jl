@@ -1,61 +1,53 @@
 """
     Eigen <: ComponentModel
 
-A component model for Bayesian Principal Component Analysis (PCA) or Factor Analysis.
-It decomposes a set of multivariate outcomes into a smaller set of orthogonal latent
-factors, and uses the dominant latent factor as a predictor in the main model.
-
-# Version
-v1.0.0
+Bayesian Principal Component Analysis (PCA) and Factor Analysis component model.
+Decomposes a set of multivariate variables into orthogonal latent factors and adds
+the primary latent factor to the linear predictor.
 
 # Mathematical Summary
-The `Eigen` component models a set of \$N_{vars}\$ observed variables 
-\$Y \\in \\mathbb{R}^{N_{obs} \\times N_{vars}}\$ as a linear combination of 
+The `Eigen` component models \$N_{vars}\$ observed variables
+\$Y \\in \\mathbb{R}^{N_{obs} \\times N_{vars}}\$ as a linear combination of
 \$N_{factors}\$ latent factors \$F \\in \\mathbb{R}^{N_{obs} \\times N_{factors}}\$
-and a loadings matrix \$L \\in \\mathbb{R}^{N_{vars} \\times N_{factors}}\$, plus 
+and a loadings matrix \$L \\in \\mathbb{R}^{N_{vars} \\times N_{factors}}\$, plus
 idiosyncratic noise \$\\Psi\$:
 \$Y = F L^T + \\Psi\$
-where \$F_{i,j} \\sim \\mathcal{N}(0, \\sigma_{pca,j}^2)\$ and 
+where \$F_{i,j} \\sim \\mathcal{N}(0, \\sigma_{pca,j}^2)\$ and
 \$\\Psi_{i,j} \\sim \\mathcal{N}(0, \\sigma_{pdef,j}^2)\$.
 
-To ensure the loadings matrix \$L\$ is identifiable and orthonormal, it is constructed
-using a sequence of Householder reflections. This parameterization ensures 
-\$L^T L = I\$. The latent factors \$F\$ are typically sampled from standard normal 
-distributions.
-
-The effect added to the linear predictor `eta` of the main model is the first
-(dominant) latent factor \$F_{:,1}\$.
+Orthonormality of the factor directions (\$U^T U = I\$, with \$L = U \\, \\mathrm{diag}(\\boldsymbol{\\sigma}_{pca})\$)
+is enforced via a sequence of Householder reflections on the Stiefel manifold.
+The contribution added to the linear predictor `eta` is the leading latent factor \$F_{:,1}\$.
 
 # Computational Methods
-- `:noncentered` (Default, AD-friendly): A non-centered parameterization where the
-  latent factors are constructed from standard normal innovations. Recommended for NUTS.
-- `:centered` (Didactic, Not AD-friendly): A centered parameterization where the
-  latent factors are sampled directly from their scaled distribution. This can be
-  less efficient for MCMC and is retained for didactic purposes.
+- `:noncentered` (default): Non-centered parameterization where latent factors are
+  drawn from standard normal innovations.
+- `:centered`: Centered parameterization where latent factors are sampled directly
+  from their scaled covariance.
 
 # Inputs
 - **Required**:
-  - One or more variables passed to `eigen()` representing the multivariate data to 
+  - One or more variables passed to `eigen()` representing the multivariate data to
     be decomposed.
 - **Optional (in `eigen()` call)**:
-  - `n_factors`: `Int`, the number of latent factors to extract. Default: `1`.
-  - `pca_sd`: `UnivariateDistribution`, prior for the standard deviations of the 
-    factors. Default: `Exponential(1.0)`.
-  - `pdef_sd`: `UnivariateDistribution`, prior for the standard deviations of the 
-    uniquenesses. Default: `Exponential(1.0)`.
-  - `method`: `Symbol`, computational method (`:noncentered` or `:centered`). 
+  - `n_factors`: `Int`, number of latent factors to extract. Default: `1`.
+  - `pca_sd`: `UnivariateDistribution`, prior for the factor standard deviations.
+    Default: `Exponential(1.0)`.
+  - `pdef_sd`: `UnivariateDistribution`, prior for the uniqueness standard deviations.
+    Default: `Exponential(1.0)`.
+  - `method`: `Symbol`, computational method (`:noncentered` or `:centered`).
     Default: `:noncentered`.
 
 # Outputs (Parameter Names)
-- `v_raw_<key>`: Raw vectors for the Householder transformation.
-- `pca_sd_<key>`: Standard deviations of the principal components (factors).
-- `pdef_sd_<key>`: Standard deviations of the uniquenesses (residuals).
-- `factors_flat_<key>`: Raw standard normal innovations for the latent factors 
+- `v_raw_<key>`: Unconstrained reflector parameters for the Householder transformation.
+- `pca_sd_<key>`: Standard deviations of the principal components.
+- `pdef_sd_<key>`: Standard deviations of the idiosyncratic residuals.
+- `factors_flat_<key>`: Standard normal innovations for the latent factors
   (for `:noncentered`).
-- `latent_<key>`: The latent factors (for `:centered`).
+- `latent_<key>`: Latent factors (for `:centered`).
 
 # Key References
-- Tipping, M. E., & Bishop, C. M. (1999). *Probabilistic principal component 
+- Tipping, M. E., & Bishop, C. M. (1999). *Probabilistic principal component
   analysis*. Journal of the Royal Statistical Society: Series B, 61(3), 611-622.
 - Hoff, P. D. (2009). *A first course in Bayesian statistical methods*. Springer.
 """
@@ -81,18 +73,15 @@ MODEL_TO_STRUCTURE_MAP[:eigen] = :any
     householder_to_eigenvector(v_mat, p, k)
 
 Constructs a `p x k` orthonormal matrix `U` from a `p x k` matrix of Householder
-reflector vectors `v_mat`. This is used to build the loadings matrix in the `Eigen`
-component.
+reflector vectors `v_mat`.
 
 # Arguments
-- `v_mat`: A `p x k` matrix where each column is a Householder reflector vector.
-- `p`: The number of original variables (`n_vars`).
-- `k`: The number of latent factors. This is a local dimension symbol in the maths
-  (`p` is likewise `n_vars`), not a TethysBayes parameter name; the sampled quantity derived
-  from it is `factors_flat_<key>`.
+- `v_mat`: `p x k` matrix whose columns are Householder reflector vectors.
+- `p`: Number of observed variables (`n_vars`).
+- `k`: Number of latent factors (`n_factors`).
 
 # Returns
-- A `p x k` matrix `U` with orthonormal columns.
+- `p x k` matrix `U` with orthonormal columns.
 """
 function householder_to_eigenvector(v_mat::AbstractMatrix{T}, p::Int, k::Int) where T
     # Start with the first k columns of the identity matrix
@@ -141,7 +130,7 @@ function eigenvector_to_householder(U::AbstractMatrix{T}) where T
         e1 = zeros(T, length(x))
         e1[1] = 1.0
         
-        # The sign choice avoids catastrophic cancellation.
+        # Sign selection prevents numerical cancellation.
         v_sign = sign(x[1]) == 0 ? one(T) : sign(x[1])
         v = v_sign * norm(x) * e1 + x
         
@@ -177,15 +166,7 @@ function get_precomputes(m::Eigen, M::NamedTuple, mod_data::Dict)::NamedTuple
         error("Eigen module variables not found in data: $(missing_vars)")
     end
 
-    # Extract the data and center it (a standard assumption for PCA).
-    # This is performed on the CPU.
-    #
-    # Promote to Float64 explicitly. `Matrix(data[!, vars_sym])` preserves the column
-    # eltype, so for integer-valued columns (an ordinal code, a count, or just an index
-    # variable) the result is a `Matrix{Int}`, and the centering below then raises
-    # `InexactError: Int64(-5.5)` on the first non-integral difference. Centering is float
-    # arithmetic by definition, so the conversion belongs here rather than being left to
-    # fail at the subtraction.
+    # Extract and column-center the data matrix in Float64 arithmetic.
     eigen_data_matrix_cpu = Matrix{Float64}(data[!, vars_sym])
     eigen_data_matrix_cpu .-= mean(eigen_data_matrix_cpu, dims=1)
 

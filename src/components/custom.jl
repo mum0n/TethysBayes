@@ -1,56 +1,40 @@
 """
     Custom <: ComponentModel
 
-A component for injecting user-defined arbitrary code into the `TethysBayes` model.
-This provides an "escape hatch" for advanced users who need to implement logic
-not covered by the standard components.
-
-# Version
-v1.0.0
+Component for injecting user-defined DynamicPPL / Turing.jl code blocks into a
+`TethysBayes` model specification.
 
 # Mathematical Summary
-This component does not have a fixed mathematical form. It is a "blank canvas"
-where the user provides a `code_fragment` string containing valid Turing.jl model
-code. This allows for the implementation of novel statistical relationships, custom
-priors, or likelihoods not covered by the standard `TethysBayes` components. The user is
-responsible for defining the mathematical logic within this code fragment.
-
-For example, a user could implement a custom non-linear function:
-`y ~ Normal(a * x^b, sigma)`
-by providing a `code_fragment` that defines priors for `a` and `b` and adds the
-result to the linear predictor `eta`.
+This component evaluates a user-supplied `code_fragment` string containing valid
+Turing.jl model statements inside a local `let` scope. It enables arbitrary prior
+specifications, non-linear transformations, or custom likelihood terms that modify
+the linear predictor `eta`.
 
 # Assumptions
-- The user-provided `code_fragment` is syntactically correct Turing.jl code.
-- The user is responsible for ensuring parameter names are unique to avoid
-  collisions with other model components.
-- The code must correctly modify the `eta` variable if it is intended to be part
-  of the linear predictor.
-- The user is responsible for ensuring the provided code is AD-compatible if using
-  gradient-based samplers like NUTS.
-
-# Best Use Case
-Prototyping new models, implementing highly specialized statistical processes, or
-integrating logic from other libraries directly into a `TethysBayes` model without needing
-to create a full custom component file from scratch. It serves as a powerful didactic
-tool for learning how `TethysBayes` constructs models.
+- `code_fragment` is syntactically valid Turing.jl code.
+- Parameter names defined within `code_fragment` are distinct from other model
+  component parameters.
+- Contributions to the linear predictor modify `eta` (or `eta_latent[:, k]` in
+  multivariate models).
+- All operations in `code_fragment` are compatible with the chosen automatic
+  differentiation backend when gradient-based samplers are used.
 
 # Inputs
 - **Required**:
-  - `code_fragment`: A `String` containing valid Turing.jl model code. This can be
-    passed directly or as a variable name (Symbol) that resolves to a string in the
-    calling module.
+  - `code_fragment`: `String` containing valid Turing.jl model code, passed directly
+    or as a `Symbol` resolving to a string in the calling module.
 - **Optional**:
-  - `params`: A `Dict{Symbol, Any}` for user-defined parameters. A special key,
-    `:reconstruct_func`, can be included. Its value should be a function that
-    implements the posterior reconstruction logic for the custom component.
+  - `params`: `Dict{Symbol, Any}` of user-defined parameters. The key
+    `:reconstruct_func` may be provided with a function implementing posterior
+    effect reconstruction.
 
 # Outputs (Parameter Names)
-- All parameter names are defined by the user within the `code_fragment`. There are
-  no standard output parameter names for this component.
+- Defined by the user within `code_fragment`.
 
 # Key References
-- Turing.jl Documentation: https://turing.ml/dev/docs/using-turing/
+- Ge, H., Xu, K., & Ghahramani, Z. (2018). Turing: A language for flexible
+  probabilistic inference. *International Conference on Artificial Intelligence
+  and Statistics*, 1682-1690.
 """
 struct Custom <: ComponentModel
     code_fragment::String

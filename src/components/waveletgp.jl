@@ -15,24 +15,24 @@ of its wavelet coefficients. Based on the work of Whittle (1956) and others, for
 many stationary processes, the wavelet coefficients at different scales and locations
 are approximately uncorrelated.
 
-The model works as follows:
-1.  **Discretization**: The continuous spatial domain is discretized onto a regular grid.
-2.  **Wavelet Decomposition**: The latent field \$f(s)\$ on the grid is decomposed into
-    wavelet coefficients \$d_{j,k}\$ using the DWT, where \$j\$ is the scale and \$k\$ is
-      the location.
-3.  **Priors on Coefficients**: The wavelet coefficients are modeled as independent zero-mean
-    Gaussian random variables, with a variance that depends on the scale \$j\$:
-    \$d_{j,k} \\sim \\mathcal{N}(0, \\sigma_j^2)\$
-4.  **Variance Model**: The variance across scales is modeled using a power law, which is
-    controlled by two hyperparameters: an overall scale \$\\sigma_0\$ and a smoothness/decay
-    parameter \$\\alpha\$:
-    \$\\sigma_j^2 = \\sigma_0^2 \\cdot 2^{-\\alpha j}\$
-    Estimating \$\\alpha\$ allows the model to learn the smoothness of the underlying
-      process from the data.
-5.  **Synthesis**: The latent field is reconstructed by applying the inverse DWT (IDWT) to the
-    sampled wavelet coefficients.
-6.  **Interpolation**: The values of the latent field at the original observation locations are
-    obtained by interpolating from the reconstructed grid.
+The model proceeds through the following steps:
+- **Discretization**: The continuous spatial domain is discretized onto a regular grid.
+- **Wavelet Decomposition**: The latent field \$f(s)\$ on the grid is decomposed into
+  wavelet coefficients \$d_{j,k}\$ using the DWT, where \$j\$ is the scale and \$k\$ is
+  the location.
+- **Priors on Coefficients**: The wavelet coefficients are modeled as independent zero-mean
+  Gaussian random variables, with a variance that depends on the scale \$j\$:
+  \$d_{j,k} \\sim \\mathcal{N}(0, \\sigma_j^2)\$
+- **Variance Model**: The variance across scales is modeled using a power law, which is
+  controlled by two hyperparameters: an overall scale \$\\sigma_0\$ and a smoothness/decay
+  parameter \$\\alpha\$:
+  \$\\sigma_j^2 = \\sigma_0^2 \\cdot 2^{-\\alpha j}\$
+  Estimating \$\\alpha\$ allows the model to learn the smoothness of the underlying
+  process from the data.
+- **Synthesis**: The latent field is reconstructed by applying the inverse DWT (IDWT) to the
+  sampled wavelet coefficients.
+- **Interpolation**: The values of the latent field at the original observation locations are
+  obtained by interpolating from the reconstructed grid.
 
 # Inputs
 - **Required**:
@@ -97,19 +97,12 @@ Scale index of every coefficient of the 2-D `res`x`res` wavelet basis, as a vect
 of length `res^2`.
 
 Index `0` marks the coarsest (residual approximation) block; larger indices mark
-progressively finer detail subbands. This is the same convention as the 1-D path
-(see [`_wavelet_scale_indices_1d`](@ref)), which matters because the component turns
-these indices into variances as `sigma^2 * 2^(-alpha * j)`: with `alpha > 0` the
-variance must *decay* towards fine scales for the Whittle power law the component
-documents.
+progressively finer detail subbands. This matches the 1-D convention
+(see [`_wavelet_scale_indices_1d`](@ref)), so that `sigma^2 * 2^(-alpha * j)`
+decays toward fine scales for `alpha > 0` under the Whittle power law.
 
 At decomposition step `k` the three detail subbands live on a `res/2^k` grid, so their
-scale index is `max_level - k + 1`; the surviving approximation block gets `0`.
-
-The previous implementation instead assigned `k` -- growing with *coarseness* -- and gave
-the approximation block the *largest* index. That inverted the decay, and did so in the
-opposite direction from the 1-D path, so the same component shrank fine-scale variances
-in 2-D and fine-scale variances in 1-D meant the opposite thing.
+scale index is `max_level - k + 1`; the surviving approximation block receives index `0`.
 """
 function _get_wavelet_scale_indices_2d(res::Integer)
     scale_indices_matrix = zeros(Int, res, res)
@@ -168,33 +161,15 @@ end
     _wavelet_decomposition_lengths(res::Integer)
 
 Band lengths of the length-preserving multiresolution wavelet coefficient vector that
-Wavelets 0.10 produces for a `res`-point signal.
+`Wavelets` produces for a `res`-point signal.
 
-**Why this exists.** `waveletgp` previously called `c, l = wavedec(x_dummy, wt)` and was
-therefore **unimplementable**: `wavedec` does not exist in the installed `Wavelets` 0.10 or
-`WaveletsExt` 0.2, so the component could not be built at all. The decomposition itself was
-never needed -- `x_dummy` is an all-zero signal, the coefficients `c` were discarded, and
-only `length(c)` and the entries of `l` were read, purely to label which scale each basis
-column belongs to. The scale boundaries are a property of the wavelet *family*, not of the
-data, so they are computed directly here.
+The transform is length-preserving: `dwt(x, wt, L)` returns `length(x)` coefficients,
+`idwt(c, wt, L)` inverts it, and the basis `Phi[:, j] = idwt(e_j, wt, L)` is orthonormal
+(`Phi' * Phi == I`) with `n_latent == res`.
 
-The installed transform is **length-preserving**, which is what makes the reconstruction
-self-consistent: `dwt(x, wt, L)` returns exactly `length(x)` coefficients, `idwt(c, wt, L)`
-inverts it to machine precision, and the `Phi[:, j] = idwt(e_j, wt, L)` basis built from it
-is exactly orthonormal (`Phi' * Phi == I`). That is why `n_latent == res` holds.
-
-Coefficients are stored coarsest-first, so the bands are
+Coefficients are stored coarsest-first, so the subband lengths are:
 
     1, 1, 2, 4, ..., 2^(L-1)        with  sum(lengths) == res == 2^L
-
-Verified against the installed library: `dwt(ones(res), wt, L)` is nonzero *only* at position
-1 (the approximation band), and the remaining positions group into bands of `2^(l-1)` -- the
-groups are homogeneous in `sum(abs)/max(abs)`, e.g. for `res == 16`, `L == 4` the groups are
-`{1}`, `{2}`, `{3:4}`, `{5:8}`, `{9:16}` with ratios `16.0`, `9.77`, `6.27`, `5.52`, `2.61`.
-
-A classic MATLAB-style `wavedec` length vector (`[1, 8, 8, 4, 4, 2, 2, 1, 1]`, summing to 31
-for a 16-point signal) does **not** apply here: it belongs to the boundary-extending variant,
-which this Wavelets version does not implement.
 """
 function _wavelet_decomposition_lengths(res::Integer)
     max_lvl = _wavelet_max_level(res)
@@ -208,15 +183,8 @@ Scale index of every coefficient of the 1-D length-`res` wavelet basis: a vector
 `res` whose entries are the band level `0, 1, 2, ..., max_lvl` in coarsest-first order.
 
 Index `0` is the coarsest (approximation) band, which carries the unattenuated overall
-variance; each finer band gets a larger index and therefore a smaller variance under
-`var_j = sigma^2 * 2^(-alpha * j)`.
-
-The previous implementation had three defects here: it sized the vector as `length(c)` from a
-standard `wavedec` layout (31 entries for `res == 16`) while the innovations vector has
-`n_latent == res` entries, so `innovations .* sqrt.(scale_variances)` in `get_updates` was a
-dimension mismatch that could never succeed; it looped over `2:length(l)-1`, skipping the
-final band; and it assigned `max_lvl - (i - 1)`, which runs **negative** for the later bands
-and inflates their variances above `sigma^2`.
+variance; each finer band receives a larger index and a correspondingly attenuated variance
+under `var_j = sigma^2 * 2^(-alpha * j)`.
 """
 function _wavelet_scale_indices_1d(res::Integer)
     lengths = _wavelet_decomposition_lengths(res)
@@ -388,11 +356,7 @@ function get_effects(
         v = generate_full_variable_names(spec, M.model_arch, k)
         innovations_name = _find_parameter(p_names, string(v.innovations), k, is_multivariate_model)
 
-        # Resolve the hyperparameters through the shared helper so a pinned constant (e.g.
-        # `random(x, model=waveletgp, sigma=1.0)`) falls back to its value. The previous code
-        # demanded a chain variable for `sigma`, so every pinned-sigma model matched none of
-        # the three names and reconstruction silently returned an all-zero effect matrix --
-        # the fit looked empty rather than failing.
+        # Resolve hyperparameters from the chain or fixed constants.
         sigma_samples_cpu = _resolve_hyper_samples(
             chain, p_names, v.sigma, m.sigma, k, is_multivariate_model, n_samples)
         alpha_samples_cpu = _resolve_hyper_samples(

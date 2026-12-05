@@ -1,20 +1,20 @@
 ---
 title: "Bayesian Spatio-Temporal Modeling in Julia (TethysBayes): Scientific Foundations, Modular Domain-Specific Language, Unified Likelihoods, and Scalable Inference for Marine and Ecological Systems"
-subtitle: "Methodological Rationale, Mathematical Architecture, Resolved Bottlenecks, and Unresolved Frontiers in High-Dimensional Spatiotemporal Statistical Modeling"
+subtitle: "Methodological Rationale, Mathematical Architecture, Resolved Bottlenecks, and Open Frontiers in High-Dimensional Spatiotemporal Statistical Modeling"
 author: "TethysBayes Core Research & Development Group"
 date: "2026-08-27"
 format:
   html:
     toc: true
     toc-depth: 4
-    number-sections: true
+    number-sections: false
     code-fold: show
     code-summary: "Show Julia Code"
     theme: cosmo
     highlight-style: github
   pdf:
     toc: true
-    number-sections: true
+    number-sections: false
     latex-engine: lualatex
 bibliography: references.bib
 csl: chicago-author-date.csl
@@ -22,68 +22,64 @@ csl: chicago-author-date.csl
 
 # Abstract & Executive Summary
 
-Spatio-temporal modeling of complex physical, ecological, and environmental systems is
-confronted with acute statistical and computational bottlenecks: non-Euclidean coastlines,
-irregular observation boundaries, multi-scale and multi-fidelity observational data
-streams, errors-in-variables (EIV), severe zero-inflation, and non-stationary spatio-temporal
-dynamics. Traditional statistical packages force practitioners into painful trade-offs:
-either relying on rigid, hard-coded C++ templates (e.g., VAST, sdmTMB), restricted
-approximate Laplace frameworks limited to latent Gaussian models (e.g., R-INLA), or
-general-purpose probabilistic programming languages (e.g., Stan, Turing.jl) that lack
-specialized primitives for graph-based Gaussian Markov Random Fields (GMRFs), continuous
-differential geometry, and multi-tier cut-posteriors.
+Spatio-temporal modeling of physical, ecological, and environmental systems confronts
+several statistical and computational constraints: non-Euclidean coastlines, irregular
+observation boundaries, multi-scale and multi-fidelity observational data streams,
+errors-in-variables (EIV), zero-inflation, and non-stationary spatio-temporal dynamics.
+Existing statistical software typically requires choosing among fixed C++ templates
+(e.g., VAST, sdmTMB), approximate Laplace frameworks restricted to latent Gaussian
+models (e.g., R-INLA), or general-purpose probabilistic programming languages
+(e.g., Stan, Turing.jl) that lack built-in primitives for graph-based Gaussian Markov
+Random Fields (GMRFs), continuous differential geometry, and multi-tier cut-posteriors.
 
-In this paper, we present the scientific foundations, mathematical architecture, computational
-engine, and ecological utility of the **Bayesian Spatio-Temporal Models (`TethysBayes`)** package,
-a native Julia framework for high-dimensional spatial, temporal, spatiotemporal, and
-mechanistic movement modeling. `TethysBayes` synthesizes a high-level declarative domain-specific
-formula language (`@tbm`) with high-performance computational linear algebra, automated
-Hamiltonian Monte Carlo / No-U-Turn Sampling (NUTS), out-of-core columnar DuckDB storage,
-and modular cut-posterior DAG orchestration.
+This paper presents the scientific foundations, mathematical architecture, computational
+engine, and ecological applications of the **Bayesian Spatio-Temporal Models (`TethysBayes`)**
+package, a native Julia framework for high-dimensional spatial, temporal, spatiotemporal,
+and mechanistic movement modeling. `TethysBayes` integrates a declarative domain-specific
+formula language (`@tbm`) with sparse linear algebra, Hamiltonian Monte Carlo /
+No-U-Turn Sampling (NUTS), Parquet-based Tethys lakehouse storage, and modular
+cut-posterior Directed Acyclic Graph (DAG) orchestration.
 
-Key theoretical and computational contributions of `TethysBayes` include:
-1. **A Unified Declarative DSL (`@tbm`)**: Expressive formula syntax compiling complex
-   likelihoods, Random Fourier Feature (RFF) continuous Gaussian processes, scaled BYM2
-   spatial priors, separable Kronecker space-time interactions ($\mathbf{Q}_s \otimes
-   \mathbf{Q}_t$), and Errors-in-Variables (EIV) into optimized, differentiable log-joint
-   evaluators.
-2. **Unified Likelihood Ecosystem**: Seamless support for over 12 parametric and hurdle
-   distributions, including Gaussian, Poisson, Binomial, Bernoulli, Negative Binomial,
-   Gamma, Log-Normal, Student-$t$, Beta, Tweedie, Multinomial, Dirichlet, and Ordinal Probit.
-3. **Continuous Differential Geometry via Random Fourier Features**: Analytical derivation
-   and computation of exact continuous seabed gradients ($\nabla z$), slopes, aspects,
-   profile/planform curvatures, and Bessel circular Bathymetric Position Indices ($\text{BPI}_r$)
-   without finite-difference grid artifacts.
-4. **Householder Reflection Factor Analysis (`eigen()`)**: Bijective parameterization of
-   orthonormal loadings matrices on the Stiefel manifold ($\mathcal{V}_k(\mathbb{R}^p)$)
-   via sequential Householder reflections ($U = \prod (I - 2 v_i v_i^\top / \|v_i\|^2)$),
-   enabling unconstrained Euclidean NUTS sampling for multi-species community ordination.
-5. **Mechanistic Eulerian-Lagrangian Movement Data Fusion**: Continuous Advection-Diffusion-Reaction
-   (ADR) partial differential equations mapped onto Centroidal Voronoi Tessellation (CVT)
-   areal graphs, coupling directional movement to Habitat Suitability Index (HSI) gradients
-   and hydrodynamic ocean currents.
-6. **Modular Multi-Tier DAG Orchestration & Cut-Posteriors**: A formal cut-posterior and
-   tempered power posterior framework ($\lambda \in [0, 1]$) with automated trait hashing
-   and DuckDB zero-copy caching, preventing upstream physical contamination while propagating
-   full prediction covariance.
+Key theoretical and computational components of `TethysBayes` include:
+- **A Unified Declarative DSL (`@tbm`)**: Formula syntax compiling observational
+  likelihoods, Random Fourier Feature (RFF) continuous Gaussian processes, scaled BYM2
+  spatial priors, separable Kronecker space-time interactions ($\mathbf{Q}_s \otimes
+  \mathbf{Q}_t$), and Errors-in-Variables (EIV) into differentiable log-joint evaluators.
+- **Unified Likelihood Ecosystem**: Support for parametric and hurdle distributions,
+  including Gaussian, Poisson, Binomial, Bernoulli, Negative Binomial, Gamma,
+  Log-Normal, Student-$t$, Beta, Tweedie, Multinomial, Dirichlet, and Ordinal Probit.
+- **Continuous Differential Geometry via Random Fourier Features**: Analytical derivation
+  and computation of continuous seabed gradients ($\nabla z$), slopes, aspects,
+  profile/planform curvatures, and Bessel circular Bathymetric Position Indices ($\text{BPI}_r$)
+  without finite-difference grid artifacts.
+- **Householder Reflection Factor Analysis (`eigen()`)**: Bijective parameterization of
+  orthonormal loadings matrices on the Stiefel manifold ($\mathcal{V}_k(\mathbb{R}^p)$)
+  via sequential Householder reflections ($U = \prod (I - 2 v_i v_i^\top / \|v_i\|^2)$),
+  enabling unconstrained Euclidean NUTS sampling for multi-species community ordination.
+- **Mechanistic Eulerian-Lagrangian Movement Data Fusion**: Continuous Advection-Diffusion-Reaction
+  (ADR) partial differential equations mapped onto Centroidal Voronoi Tessellation (CVT)
+  areal graphs, coupling directional movement to Habitat Suitability Index (HSI) gradients
+  and hydrodynamic ocean currents.
+- **Modular Multi-Tier DAG Orchestration & Cut-Posteriors**: A formal cut-posterior and
+  tempered power posterior framework ($\lambda \in [0, 1]$) with automated trait hashing
+  and Parquet-backed lakehouse caching, isolating upstream physical parameter estimation
+  from downstream biological misspecification while propagating prediction covariance.
 
-We demonstrate the scientific efficacy of `TethysBayes` on classical benchmarks (Scottish Lip
-Cancer) and extensive continental-scale marine ecosystem applications across the Scotian
-Shelf. We review six resolved historical bottlenecks and delineate five open research
-frontiers, establishing `TethysBayes` as a foundational platform for next-generation environmental
-and spatial statistical computing.
+The framework is evaluated on classical spatial benchmarks (Scottish Lip Cancer) and
+continental-scale marine ecosystem applications across the Scotian Shelf. Six resolved
+methodological bottlenecks and five open research frontiers are analyzed.
 
 ---
 
-# 1. Scientific Background & The Spatio-Temporal Modeling Crisis
+# Scientific Background & Spatio-Temporal Modeling Challenges
 
-## 1.1. Complex Geometries, Irregular Boundaries, and Multi-Scale Observations
+## Complex Geometries, Irregular Boundaries, and Multi-Scale Observations
 
 Environmental, epidemiological, and marine systems unfold across heterogeneous, non-Euclidean
-domains [@Cressie_Wikle_2011]. In marine ecosystems, spatial processes are bounded by complex
-coastlines, bathymetric shelf breaks, and deep ocean canyons that violate standard isotropic,
-stationary Euclidean distance assumptions. Furthermore, observational data are inherently
-**multi-scale and multi-fidelity**:
+domains [@Cressie_Wikle_2011]. In marine ecosystems, spatial processes are bounded by irregular
+coastlines, bathymetric shelf breaks, and submarine canyons that violate isotropic,
+stationary Euclidean distance assumptions. Observational data also span distinct scales
+and sampling protocols:
 - **Decadal Physical Soundings**: Bathymetric measurements collected via multibeam sonar
   and single-beam soundings spanning decades ($N \approx 10^6$, continuous $\mathbf{s} \in \mathbb{R}^2$).
 - **Multi-Year Sediment Samples**: Grab and core samples measuring sediment granulometry
@@ -116,72 +112,70 @@ stationary Euclidean distance assumptions. Furthermore, observational data are i
 └─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## 1.2. The Dilemma: Monolithic Joint Models vs. Plug-In Regressions
+## Monolithic Joint Models vs. Plug-In Regressions
 
-Faced with this multi-tier hierarchy, traditional spatial modeling has oscillated between
-two problematic extremes:
+When coupling multi-tier data streams, standard spatial modeling approaches typically
+follow one of two formulations, whereas `TethysBayes` adopts a third, modular approach:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│             The Core Methodological Dilemma in Multi-Tier Spatial Modeling             │
+│             Methodological Formulations in Multi-Tier Spatial Modeling                 │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │                                                                                        │
-│   1. Monolithic Joint Bayesian Likelihoods:                                            │
-│      p(θ_bathy, θ_temp, θ_bio | Data) ∝ p(Bathy | θ_bathy) p(Temp | θ_temp) p(Bio | ...) │
-│      - Catastrophic Feedback Contamination: Misspecified biological sub-models distort  │
-│        well-measured bathymetry and ocean temperature estimates.                       │
-│      - Computational Intractability: Massive parameter dimensions (10⁴–10⁵ parameters) │
-│        render joint HMC/NUTS sampling computationally infeasible.                      │
+│   - Monolithic Joint Bayesian Likelihoods:                                             │
+│     p(θ_bathy, θ_temp, θ_bio | Data) ∝ p(Bathy | θ_bathy) p(Temp | θ_temp) p(Bio | ...)│
+│     - Feedback Contamination: Misspecified biological sub-models distort upstream      │
+│       bathymetry and ocean temperature estimates.                                      │
+│     - Computational Cost: High parameter dimensions (10⁴–10⁵ parameters)               │
+│       impede joint HMC/NUTS convergence.                                               │
 │                                                                                        │
-│   2. Two-Stage Deterministic Plug-In Models:                                           │
-│      y_bio ~ f( μ̂_depth(s), μ̂_temp(s, t) )                                            │
-│      - Severe Attenuation Bias: Discarding posterior uncertainty Var(ẑ) biases slope   │
-│        coefficients toward zero and induces false precision (underestimated CIs).      │
+│   - Two-Stage Deterministic Plug-In Models:                                            │
+│     y_bio ~ f( μ̂_depth(s), μ̂_temp(s, t) )                                              │
+│     - Attenuation Bias: Discarding posterior uncertainty Var(ẑ) biases slope           │
+│       coefficients toward zero and underestimates credible interval widths.            │
 │                                                                                        │
-│   3. The TethysBayes Solution: Modular Cut-Posteriors with Errors-in-Variables (EIV):         │
-│      p_cut(θ_bio | Data) = ∫ p(θ_bio | Data_bio, z̃, T̃) p(z̃ | Data_bathy) p(T̃ | Data_temp) │
-│      - Complete feedback isolation: Upstream physical parameters are immutably frozen. │
-│      - Full variance propagation: Downstream models ingest both mean μ and variance σ². │
+│   - Modular Cut-Posteriors with Errors-in-Variables (EIV):                             │
+│     p_cut(θ_bio | Data) = ∫ p(θ_bio | Data_bio, z̃, T̃) p(z̃ | Data_bathy) p(T̃ | Data_temp)│
+│     - Feedback Isolation: Upstream physical parameters remain fixed during             │
+│       downstream biological inference.                                                 │
+│     - Variance Propagation: Downstream models ingest both mean μ and variance σ².      │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## 1.3. Limitations of Existing Statistical Frameworks
+## Comparison with Existing Statistical Frameworks
 
-To contextualize the scientific necessity of `TethysBayes`, we evaluate existing software architectures:
+Existing software architectures exhibit specific structural trade-offs:
 
-1. **R-INLA (Integrated Nested Laplace Approximations)** [@Rue_et_al_2016]:
-   - *Strengths*: Highly performant for latent Gaussian models using sparse Cholesky solvers.
-   - *Limitations*: Restricted strictly to latent Gaussian formulations; cannot handle non-Gaussian
-     latent manifolds (such as Householder Stiefel factor analysis), non-linear mechanistic
-     movement PDEs, or custom cut-posterior DAG orchestration. R-centric with memory bottlenecks
-     on massive datasets.
-2. **VAST / sdmTMB (Vector Autoregressive Spatio-Temporal / Template Model Builder)** [@Thorson_2019]:
-   - *Strengths*: Fast maximum marginal likelihood via C++ TMB and automatic differentiation.
-   - *Limitations*: Hard-coded model templates; rigid spatial covariance options; limited support
-     for full Bayesian MCMC, continuous differential geometry, and multi-mesh conservative
-     spatial resharding.
-3. **General-Purpose PPLs (Stan, Turing.jl)** [@Stan_2022; @Ge_et_al_2018]:
-   - *Strengths*: Universal probabilistic programming capability.
-   - *Limitations*: Require hundreds of lines of complex boilerplate for spatial weight matrices,
-     BYM2 variance scaling factors, separable Kronecker space-time precisions, and out-of-core
-     disk persistence.
+- **R-INLA (Integrated Nested Laplace Approximations)** [@Rue_et_al_2016]:
+  - *Capabilities*: Fast inference for latent Gaussian models using sparse Cholesky solvers.
+  - *Constraints*: Restricted to latent Gaussian formulations; does not natively support
+    non-Gaussian latent manifolds (such as Householder Stiefel factor analysis), non-linear
+    mechanistic movement PDEs, or custom cut-posterior DAG orchestration.
+- **VAST / sdmTMB (Vector Autoregressive Spatio-Temporal / Template Model Builder)** [@Thorson_2019]:
+  - *Capabilities*: Fast maximum marginal likelihood via C++ TMB and automatic differentiation.
+  - *Constraints*: Fixed model templates; pre-specified spatial covariance structures;
+    limited support for full Bayesian MCMC, continuous differential geometry, and multi-mesh
+    conservative spatial resharding.
+- **General-Purpose PPLs (Stan, Turing.jl)** [@Stan_2022; @Ge_et_al_2018]:
+  - *Capabilities*: General probabilistic programming flexibility.
+  - *Constraints*: Require manual implementation of spatial weight matrices, BYM2 variance
+    scaling factors, separable Kronecker space-time precisions, and disk persistence.
 
-`TethysBayes` was engineered to resolve this gap: delivering the high-level declarative elegance of
-a domain-specific formula syntax, the statistical rigor of cut-posterior DAGs and full NUTS
-MCMC, and the raw computational speed of native Julia.
+`TethysBayes` addresses these constraints by combining a declarative domain-specific formula
+syntax with cut-posterior DAGs, full NUTS MCMC, and native Julia linear algebra.
 
 ---
 
-# 2. The `TethysBayes` Design Philosophy & Architecture
+# Design Philosophy & Architecture
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                        The Modular Architecture of TethysBayes                                │
+│                        The Modular Architecture of TethysBayes                         │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │                                                                                        │
 │   [ Declarative Formula DSL ]  ──► @tbm( likelihood(...) ~ fixed(...) + random(...) ) │
 │                                                      │                                 │
-│   [ AST Macro Compiler ]       ──► Generates optimized precomputes, indices, and BLAS  │
+│   [ AST Macro Compiler ]       ──► Generates precomputed structures, indices, and BLAS │
 │                                                      │                                 │
 │   ┌──────────────────────────────────────────────────┴──────────────────────────────┐  │
 │   ▼                                                  ▼                              ▼  │
@@ -194,16 +188,16 @@ MCMC, and the raw computational speed of native Julia.
 │   ┌──────────────────────────────────────────────────┴──────────────────────────────┐  │
 │   ▼                                                  ▼                              ▼  │
 │ [ Inference Engine ]               [ Pipeline & Persistence ]            [ Analytics ] │
-│   - Adaptive NUTS / HMC              - Modular Cut-Posterior DAG           - DuckDB SQL│
+│   - Adaptive NUTS / HMC              - Modular Cut-Posterior DAG           - DataFrames│
 │   - Diagonal / Dense Metric          - Trait Hashing & Invalidation        - GeoJSON   │
 │   - Laplace Approximation            - Non-Nested Mesh Resharding W_uv     - Plots     │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## 2.1. Declarative Formula Syntax & AST Compilation
+## Declarative Formula Syntax & AST Compilation
 
-`TethysBayes` introduces a specialized formula macro `@tbm` that translates high-level statistical
-specifications into optimized, differentiable Julia functions:
+`TethysBayes` provides a formula macro `@tbm` that compiles statistical specifications into
+differentiable Julia functions:
 
 ```julia
 model = @tbm(
@@ -217,14 +211,14 @@ model = @tbm(
 )
 ```
 
-The macro inspects the Abstract Syntax Tree (AST), extracts parameter dependencies, precomputes
+The macro parses the Abstract Syntax Tree (AST), extracts parameter dependencies, precomputes
 sparse graph Laplacians ($\mathbf{Q}_s = \mathbf{D} - \mathbf{W}$), evaluates BYM2 geometric
 scaling factors ($s_{\text{bym2}}$), and constructs an unconstrained parameter vector $\boldsymbol{\theta}
 \in \mathbb{R}^D$ for gradient-based sampling.
 
-## 2.2. Unified Likelihood Ecosystem
+## Unified Likelihood Ecosystem
 
-`TethysBayes` provides native support for a comprehensive spectrum of observational likelihoods:
+`TethysBayes` supports a range of observational likelihoods:
 
 | Family | Support | Natural Link | Mathematical Formulation | Dispersion Parameter |
 | :--- | :--- | :--- | :--- | :--- |
@@ -244,9 +238,9 @@ scaling factors ($s_{\text{bym2}}$), and constructs an unconstrained parameter v
 
 ---
 
-# 3. Mathematical Formulations & Component Specifications
+# Mathematical Formulations & Component Specifications
 
-## 3.1. Scaled BYM2 Spatial GMRFs
+## Scaled BYM2 Spatial GMRFs
 
 Spatial areal dependence on adjacency graph $W$ ($S$ units) is parameterized using the scaled
 Besag-York-Molli{\'e} (BYM2) model [@Besag_York_Mollie_1991; @Riebler_et_al_2016]:
@@ -258,7 +252,7 @@ $$
 where:
 - $\tau > 0$ is the overall marginal spatial precision parameter.
 - $\rho \in [0, 1]$ is the mixing parameter allocating variance between unstructured white noise
-  $\mathbf{u}^* \sim \mathcal{N}(\mathbf{0}, \mathbf{I}_S)$ and structured spatial intrinsic
+  $\mathbf{u}^* \sim \mathcal{N}(\mathbf{0}, \mathbf{I}_S)$ and the structured spatial intrinsic
   CAR component $\mathbf{v}^*$.
 - The structured precision matrix is $\mathbf{Q}_* = s_{\text{bym2}} (\mathbf{D} - \mathbf{W})$, where
   $\mathbf{D} = \operatorname{diag}(\mathbf{W} \mathbf{1})$ and $s_{\text{bym2}}$ is the geometric
@@ -266,37 +260,37 @@ where:
   $$
   s_{\text{bym2}} = \exp\left( \frac{1}{S} \sum_{i=1}^S \log \left( [\mathbf{Q}^+]_{(i, i)} \right) \right)
   $$
-This scaling ensures that marginal variances $\operatorname{Var}(\phi_i) \approx 1/\tau$, resolving
-the classical confounding between hyperparameters and spatial graph topology.
+This scaling ensures that marginal variances satisfy $\operatorname{Var}(\phi_i) \approx 1/\tau$,
+separating precision hyperparameter interpretation from spatial graph topology.
 
-## 3.2. Spatiotemporal Kronecker Separable Formulations
+## Spatiotemporal Kronecker Separable Formulations
 
 Space-time interactions are formulated via sparse Kronecker product precisions $\mathbf{Q}_{\text{st}} =
 \mathbf{Q}_s \otimes \mathbf{Q}_t$ ($S \times T$ units):
 
-1. **Spatial BYM2 $\otimes$ Temporal AR(1)**:
-   $$
-   \mathbf{Q}_t = \frac{1}{1 - \rho_t^2} \begin{bmatrix}
-   1 & -\rho_t & 0 & \dots & 0 \\
-   -\rho_t & 1 + \rho_t^2 & -\rho_t & \dots & 0 \\
-   \vdots & \ddots & \ddots & \ddots & \vdots \\
-   0 & \dots & -\rho_t & 1 + \rho_t^2 & -\rho_t \\
-   0 & \dots & 0 & -\rho_t & 1
-   \end{bmatrix}, \quad \boldsymbol{\psi} \sim \mathcal{N}\left(\mathbf{0}, \, (\mathbf{Q}_s \otimes \mathbf{Q}_t)^{-1}\right)
-   $$
-2. **Spatial BYM2 $\otimes$ Temporal First-Order Random Walk (RW1)**:
-   $$
-   \mathbf{Q}_t = \mathbf{D}_t - \mathbf{W}_t, \quad \psi(s, t) - \psi(s, t-1) \sim \mathcal{N}(0, \sigma_{\text{rw}}^2)
-   $$
+- **Spatial BYM2 $\otimes$ Temporal AR(1)**:
+  $$
+  \mathbf{Q}_t = \frac{1}{1 - \rho_t^2} \begin{bmatrix}
+  1 & -\rho_t & 0 & \dots & 0 \\
+  -\rho_t & 1 + \rho_t^2 & -\rho_t & \dots & 0 \\
+  \vdots & \ddots & \ddots & \ddots & \vdots \\
+  0 & \dots & -\rho_t & 1 + \rho_t^2 & -\rho_t \\
+  0 & \dots & 0 & -\rho_t & 1
+  \end{bmatrix}, \quad \boldsymbol{\psi} \sim \mathcal{N}\left(\mathbf{0}, \, (\mathbf{Q}_s \otimes \mathbf{Q}_t)^{-1}\right)
+  $$
+- **Spatial BYM2 $\otimes$ Temporal First-Order Random Walk (RW1)**:
+  $$
+  \mathbf{Q}_t = \mathbf{D}_t - \mathbf{W}_t, \quad \psi(s, t) - \psi(s, t-1) \sim \mathcal{N}(0, \sigma_{\text{rw}}^2)
+  $$
 
-Because both $\mathbf{Q}_s$ and $\mathbf{Q}_t$ are sparse tridiagonal and banded matrices, log-determinants
+Because both $\mathbf{Q}_s$ and $\mathbf{Q}_t$ are sparse tridiagonal or banded matrices, log-determinants
 and quadratic forms are evaluated in $\mathcal{O}(S^{1.5} + T)$ rather than $\mathcal{O}((ST)^3)$:
 
 $$
 \log |\mathbf{Q}_s \otimes \mathbf{Q}_t| = T \log |\mathbf{Q}_s| + S \log |\mathbf{Q}_t|
 $$
 
-## 3.3. Random Fourier Features & Continuous Differential Geometry
+## Random Fourier Features & Continuous Differential Geometry
 
 To model continuous surfaces without fixed raster resolutions, `TethysBayes` implements Random Fourier
 Feature (RFF) stationary Gaussian processes [@Rahimi_Recht_2007]:
@@ -330,7 +324,7 @@ $$
 
 where $J_0(\cdot)$ is the Bessel function of the first kind of order zero.
 
-## 3.4. Householder Reflection Factor Analysis (`eigen()`)
+## Householder Reflection Factor Analysis (`eigen()`)
 
 To extract orthogonal latent community axes from high-dimensional species matrices $Y \in \mathbb{R}^{N \times K}$,
 `TethysBayes` parameterizes the orthonormal loadings matrix $U \in \mathbb{R}^{K \times k}$ ($U^\top U = \mathbf{I}_{k \times k}$)
@@ -348,19 +342,18 @@ $$
 │   Unconstrained Vectors v_j ∈ ℝ^K  ──►  Elementary Reflections H_j = I - 2 v_j v_jᵀ / ||v_j||²│
 │                                                   │                                    │
 │                                                   ▼                                    │
-│                                     Exact Orthonormal Matrix U ∈ 𝒱_k(ℝ^K)              │
-│                                     Constraint: Uᵀ U ≡ I_k (Strictly Preserved)         │
+│                                     Orthonormal Matrix U ∈ 𝒱_k(ℝ^K)                    │
+│                                     Constraint: Uᵀ U ≡ I_k (Preserved by Construction) │
 │                                                   │                                    │
 │   Latent Factor Scores:                           ▼                                    │
 │   F = H̃ U = [ PC1, PC2, ..., PCk ] ◄──  Hellinger-Transformed Species Catch H̃         │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-This construction guarantees exact orthonormality on unconstrained Euclidean parameter spaces
-$\mathbf{v}_j \in \mathbb{R}^K$, eliminating the need for complex geodesic Monte Carlo on
-Stiefel manifolds.
+This construction enforces orthonormality on unconstrained Euclidean parameter spaces
+$\mathbf{v}_j \in \mathbb{R}^K$, avoiding geodesic Monte Carlo sampling on Stiefel manifolds.
 
-## 3.5. Mechanistic Eulerian-Lagrangian Movement PDEs
+## Mechanistic Eulerian-Lagrangian Movement PDEs
 
 To link spatial habitat suitability fields $\text{HSI}(\mathbf{s})$ to individual acoustic
 telemetry tracking, `TethysBayes` discretizes the continuous Advection-Diffusion-Reaction (ADR) PDE
@@ -402,11 +395,11 @@ $$
 
 ---
 
-# 4. High-Performance Computational Infrastructure
+# Computational Infrastructure
 
-## 4.1. Centroidal Voronoi Tessellations & Non-Nested Mesh Resharding
+## Centroidal Voronoi Tessellations & Non-Nested Mesh Resharding
 
-To partition continuous spatial domains into uniform, boundary-conforming areal units, `TethysBayes`
+To partition continuous spatial domains into boundary-conforming areal units, `TethysBayes`
 implements Lloyd's relaxation algorithm for Centroidal Voronoi Tessellations (CVT):
 
 $$
@@ -415,7 +408,7 @@ $$
 
 When transferring posterior predictive sample distributions $\mathbf{S}^{(1)} \in \mathbb{R}^{S_1 \times M}$
 from mesh $G_1$ (e.g., $S_1 = 40$ temperature units) to master mesh $G_{\text{master}}$ ($S_2 = 80$ units),
-`TethysBayes` computes the exact polygon intersection transfer matrix:
+`TethysBayes` computes the polygon intersection transfer matrix:
 
 $$
 \mathbf{W}_{\text{transfer}}(u, v) = \frac{\operatorname{Area}(P_u^{(2)} \cap P_v^{(1)})}{\operatorname{Area}(P_u^{(2)})}, \qquad \mathbf{S}^{(2)} = \mathbf{W}_{\text{transfer}} \mathbf{S}^{(1)} \in \mathbb{R}^{S_2 \times M}
@@ -434,123 +427,119 @@ $$
 │   └──────────────┴──────────────┘        └──────┴──────┴──────┴──────┘                  │
 │                                                                                        │
 │   Intersection Weight:  W_uv = Area( P_u⁽²⁾ ∩ P_v⁽¹⁾ ) / Area( P_u⁽²⁾ )                │
-│   Conservation Law:     ∑_{v=1}^{S_1} W_uv ≡ 1.0  (Strict Mass & Energy Balance)       │
+│   Conservation Law:     ∑_{v=1}^{S_1} W_uv ≡ 1.0  (Mass & Energy Balance)              │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## 4.2. Out-of-Core DuckDB Columnar Store with Zero-Copy Arrow API
+## Tethys Lakehouse Parquet Tables
 
-To process multi-gigabyte spatio-temporal posterior predictive distributions without RAM exhaustion,
-`TethysBayes` integrates DuckDB through zero-copy Apache Arrow buffers. Full MCMC sample arrays
-($S \times T \times M_{\text{samples}}$) are persisted directly into DuckDB tables with
-Snappy/ZSTD compression.
-
-Downstream spatial queries, regional poststratifications, and Essential Fish Habitat (EFH)
-demarcations execute in milliseconds via multi-threaded vectorised SQL queries without loading
-raw chains into Julia heap memory:
+`TethysBayes` persists tabular model results, posterior samples, and pipeline
+provenance as named Parquet files in a Tethys lakehouse collection. The storage
+interface is provided by Tethys `GeoStorage`; tables are loaded as `DataFrame`
+objects and filtered or analyzed in Julia rather than through an embedded SQL
+engine. This provides a portable columnar result format, though loading materializes
+the table in memory rather than executing out-of-core queries.
 
 ```julia
-df_nursery = query_duckdb(
-    db_path,
-    """
-    SELECT unit_id, s_x, s_y,
-           hsi_juvenile_mean AS juvenile_hsi,
-           dens_juvenile_mean AS juvenile_density
-    FROM master_demographic_summary
-    WHERE hsi_juvenile_mean >= 0.65
-    ORDER BY juvenile_density DESC
-    """
+master = load_TethysBayes_table("runs/ecosystem", "master_demographic_summary")
+juvenile_habitat = sort(
+    filter(row -> row.hsi_juvenile_mean >= 0.65, master),
+    :dens_juvenile_mean;
+    rev=true
 )
 ```
 
-## 4.3. Pipeline Manifest & Automated Trait Hashing
+## Pipeline Manifest & Automated Trait Hashing
 
 Every pipeline execution registers data fingerprints, hyperparameter states, upstream dependencies,
-and artifact paths into a central DuckDB manifest table (`pipeline_manifest`):
+and artifact paths into the Parquet `pipeline_manifest` table in the lakehouse:
 
 $$
 \text{Hash} = \operatorname{SHA256}\left( N_{\text{rows}} \,\|\, \mathbf{s}_{\text{bounds}} \,\|\, t_{\text{range}} \,\|\, \bar{y} \,\|\, \text{Dependencies} \right)
 $$
 
 The DAG orchestrator checks upstream hashes before execution: if dependencies are unchanged,
-precomputed posterior tables are read from cache, enabling instantaneous modular updates.
+precomputed posterior tables are read from cache, allowing modular updates without re-running
+upstream tiers.
 
 ---
 
-# 5. Resolved Historical Bottlenecks
+# Resolved Methodological Bottlenecks
 
-1. **Bottleneck 1: Feedback Contamination in Multi-Tier Ecosystem Models**:
-   - *Problem*: In joint Bayesian models, downstream biological model misspecifications distort
-     upstream physical fields (bathymetry, temperature) [@Plummer_2015; @Jacob_et_al_2017].
-   - *Resolution*: `TethysBayes` formalizes a modular cut-posterior DAG architecture that immutably
-     freezes upstream physical parameters while propagating full prediction uncertainty.
-2. **Bottleneck 2: Computational Scaling of Continuous Spatial Derivations**:
-   - *Problem*: Numerical finite-difference evaluation of seabed slope and curvature on fine
-     rasters creates severe grid-orientation artifacts and boundary errors.
-   - *Resolution*: Random Fourier Feature (RFF) Gaussian processes evaluate exact continuous
-     gradients ($\nabla z$), Hessians ($\mathcal{H}_z$), and Bessel circular BPI analytically.
-3. **Bottleneck 3: Orthonormal Stiefel Manifold Factor Analysis**:
-   - *Problem*: Sampling orthogonal loadings matrices $U^\top U = \mathbf{I}$ in Bayesian factor
-     analysis suffers from rotational multimodality and non-Euclidean geometry.
-   - *Resolution*: Householder reflection parameterization (`eigen()`) maps unconstrained Euclidean
-     vectors bijectively to exact orthonormal bases, enabling fast NUTS convergence.
-4. **Bottleneck 4: Eulerian-Lagrangian Movement Data Fusion on Irregular Topologies**:
-   - *Problem*: Continuous partial differential equations ($\nabla \cdot (\mathbf{v} u)$) cannot
-     be directly evaluated on irregular areal graph networks.
-   - *Resolution*: Finite-volume divergence discretization on Centroidal Voronoi Tessellations
-     (CVT) yields conservative, directional Markov transition matrices $\mathbf{\Gamma}(\nabla \text{HSI}, W)$.
-5. **Bottleneck 5: Memory Exhaustion in High-Dimensional Spatio-Temporal Chains**:
-   - *Problem*: Retaining millions of posterior MCMC draws across hundreds of units and years
-     exhausts RAM and causes garbage collection thrashing.
-   - *Resolution*: Out-of-core DuckDB columnar persistence with Apache Arrow zero-copy memory
-     mapping allows instant querying of gigabyte-scale posterior fields directly from disk.
-6. **Bottleneck 6: Non-Nested Mesh Spatial Resharding**:
-   - *Problem*: Disparate observation grids (e.g. 40 temperature units vs. 80 master units)
-     induce severe interpolation errors and artificial edge discontinuities.
-   - *Resolution*: Area-weighted polygon intersection transfer operators ($\mathbf{W}_{\text{transfer}}$)
-     guarantee strict mass conservation and smooth spatial variance propagation.
+- **Feedback Contamination in Multi-Tier Ecosystem Models**:
+  - *Problem*: In joint Bayesian models, downstream biological model misspecifications distort
+    upstream physical fields (bathymetry, temperature) [@Plummer_2015; @Jacob_et_al_2017].
+  - *Resolution*: `TethysBayes` implements a modular cut-posterior DAG architecture that
+    fixes upstream physical parameters during downstream inference while propagating prediction
+    uncertainty.
+- **Computational Scaling of Continuous Spatial Derivatives**:
+  - *Problem*: Numerical finite-difference evaluation of seabed slope and curvature on fine
+    rasters creates grid-orientation artifacts and boundary errors.
+  - *Resolution*: Random Fourier Feature (RFF) Gaussian processes evaluate continuous
+    gradients ($\nabla z$), Hessians ($\mathcal{H}_z$), and Bessel circular BPI analytically.
+- **Orthonormal Stiefel Manifold Factor Analysis**:
+  - *Problem*: Sampling orthogonal loadings matrices $U^\top U = \mathbf{I}$ in Bayesian factor
+    analysis suffers from rotational multimodality and non-Euclidean geometry.
+  - *Resolution*: Householder reflection parameterization (`eigen()`) maps unconstrained Euclidean
+    vectors bijectively to orthonormal bases for NUTS sampling.
+- **Eulerian-Lagrangian Movement Data Fusion on Irregular Topologies**:
+  - *Problem*: Continuous partial differential equations ($\nabla \cdot (\mathbf{v} u)$) cannot
+    be directly evaluated on irregular areal graph networks.
+  - *Resolution*: Finite-volume divergence discretization on Centroidal Voronoi Tessellations
+    (CVT) yields conservative, directional Markov transition matrices $\mathbf{\Gamma}(\nabla \text{HSI}, W)$.
+- **Memory Management in High-Dimensional Spatio-Temporal Chains**:
+  - *Problem*: Retaining millions of posterior MCMC draws across hundreds of units and years
+    in active session memory increases RAM usage and garbage collection overhead.
+  - *Resolution*: Posterior draws and summaries are persisted as Parquet tables in the
+    Tethys lakehouse. Loading those tables materializes them as DataFrames; this
+    storage layer is not an out-of-core query engine.
+- **Non-Nested Mesh Spatial Resharding**:
+  - *Problem*: Disparate observation grids (e.g., 40 temperature units vs. 80 master units)
+    induce interpolation errors and edge discontinuities.
+  - *Resolution*: Area-weighted polygon intersection transfer operators ($\mathbf{W}_{\text{transfer}}$)
+    preserve mass conservation and spatial variance propagation.
 
 ---
 
-# 6. Open Methodological Frontiers & Future Horizons
+# Open Methodological Frontiers
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                          Five Open Research Frontiers in TethysBayes                          │
+│                          Open Research Frontiers in TethysBayes                        │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │                                                                                        │
-│   1. GPU-Accelerated Batched NUTS on Sparse Graph Laplacians (CUDA/Metal)              │
-│      - Scaling to S > 10,000 units with batched sparse Cholesky matrix kernels         │
+│   - GPU-Accelerated Batched NUTS on Sparse Graph Laplacians (CUDA/Metal)               │
+│     - Scaling to S > 10,000 units with batched sparse Cholesky matrix kernels          │
 │                                                                                        │
-│   2. Variational Cut-Posteriors & Normalizing Flows for Complex Manifolds              │
-│      - Instantaneous approximate inference for cut-DAGs via invertible neural flows    │
+│   - Variational Cut-Posteriors & Normalizing Flows for Complex Manifolds               │
+│     - Approximate inference for cut-DAGs via invertible neural flows                   │
 │                                                                                        │
-│   3. Spatially Explicit Dynamic Leslie / Lefkovitch Transition Matrix Projections      │
-│      - Coupling stage densities with spatial molting, survival, and larval drift PDEs  │
+│   - Spatially Explicit Dynamic Leslie / Lefkovitch Transition Matrix Projections       │
+│     - Coupling stage densities with spatial molting, survival, and larval drift PDEs   │
 │                                                                                        │
-│   4. Non-Stationary & Anisotropic GMRFs via SPDE Manifold Embeddings                   │
-│      - Locally varying geometric tensor fields G(s) conforming to submarine canyons     │
+│   - Non-Stationary & Anisotropic GMRFs via SPDE Manifold Embeddings                    │
+│     - Locally varying geometric tensor fields G(s) conforming to submarine canyons     │
 │                                                                                        │
-│   5. Real-Time Streaming Kalman-Ensemble Cut Filtering for Ocean Gliders               │
-│      - Online sequential Bayesian updating for autonomous underwater vehicles (AUVs)   │
+│   - Real-Time Streaming Kalman-Ensemble Cut Filtering for Ocean Gliders                │
+│     - Online sequential Bayesian updating for autonomous underwater vehicles (AUVs)    │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## 6.1. GPU-Accelerated Batched NUTS on Sparse Graph Laplacians
-While `TethysBayes` scales effortlessly to hundreds of spatial units on multi-threaded CPUs, scaling
-to continental meshes with $S > 10,000$ units and decadal daily CTD casts requires massive
-parallelism. Developing custom GPU kernels (via CUDA.jl and Metal.jl) for batched sparse
+## GPU-Accelerated Batched NUTS on Sparse Graph Laplacians
+While `TethysBayes` scales to hundreds of spatial units on multi-threaded CPUs, scaling
+to continental meshes with $S > 10,000$ units and decadal daily CTD casts requires hardware
+parallelism. Developing GPU kernels (via CUDA.jl and Metal.jl) for batched sparse
 Cholesky factorizations ($\mathbf{L} \mathbf{L}^\top = \mathbf{Q}$) and parallel leapfrog
-integrators is an active area of development.
+integrators remains an open engineering direction.
 
-## 6.2. Variational Cut-Posteriors & Normalizing Flows
-For ultra-fast exploratory spatial analysis, Markov chain Monte Carlo can be complemented by
+## Variational Cut-Posteriors & Normalizing Flows
+For exploratory spatial analysis, Markov chain Monte Carlo can be complemented by
 Variational Inference (VI). Standard VI, however, violates cut-posterior modularity when
 optimizing a single Evidence Lower Bound (ELBO). Developing modular variational objectives
-coupled with conditional Normalizing Flows will provide instantaneous posterior approximations
+coupled with conditional Normalizing Flows is required for approximate posterior inference
 on non-Gaussian manifolds.
 
-## 6.3. Spatially Explicit Dynamic Leslie/Lefkovitch Matrix Projections
+## Spatially Explicit Dynamic Leslie/Lefkovitch Matrix Projections
 Bridging spatial hurdle fields and dynamic population assessment requires embedding matrix
 projection models into the spatiotemporal DAG:
 
@@ -561,26 +550,26 @@ $$
 where $\mathbf{T}_{\text{molt}}(\mathbf{s}, t)$ represents spatial molting and growth transitions,
 and $\mathbf{R}(\mathbf{s}, t)$ models larval settlement driven by pelagic hydrodynamic transport.
 
-## 6.4. Non-Stationary & Anisotropic Spatial GMRFs via SPDE Manifolds
-Currently, spatial precision operators $\mathbf{Q} = \tau (\mathbf{D} - \mathbf{W})$ assume
+## Non-Stationary & Anisotropic Spatial GMRFs via SPDE Manifolds
+Spatial precision operators $\mathbf{Q} = \tau (\mathbf{D} - \mathbf{W})$ currently assume
 locally isotropic neighbor smoothing. Embedding Riemannian metric tensors $\mathbf{G}(\mathbf{s})$
-into the graph Laplacian will allow spatial correlation length scales to stretch along deep
-ocean troughs and compress abruptly across steep submarine canyon walls [@Lindgren_et_al_2011].
+into the graph Laplacian would allow spatial correlation length scales to align along deep
+ocean troughs and compress across steep submarine canyon walls [@Lindgren_et_al_2011].
 
-## 6.5. Real-Time Streaming Kalman-Ensemble Filtering for Autonomous Gliders
+## Real-Time Streaming Kalman-Ensemble Filtering for Autonomous Gliders
 As autonomous underwater vehicles (AUVs) and ocean gliders deploy across coastal waters,
 environmental data arrive continuously. Extending `TethysBayes` to support sequential Bayesian
-streaming (Ensemble Kalman-Bucy cut-filtering) will allow operational hydrographic and
-fishery models to update dynamically in real time.
+streaming (Ensemble Kalman-Bucy cut-filtering) would allow operational hydrographic and
+fishery models to update sequentially as observations arrive.
 
 ---
 
-# 7. Practical Benchmarks, Applications & Synthesis
+# Benchmarks and Applications
 
-## 7.1. Standard Benchmark: Scottish Lip Cancer Mapping
+## Standard Benchmark: Scottish Lip Cancer Mapping
 
-To validate spatial GMRF accuracy, `TethysBayes` reproduces the classical Scottish Lip Cancer disease
-mapping benchmark [@Besag_1974; @Riebler_et_al_2016], comparing ICAR, Car, and BYM2 spatial
+To validate spatial GMRF accuracy, `TethysBayes` reproduces the Scottish Lip Cancer disease
+mapping benchmark [@Besag_1974; @Riebler_et_al_2016], comparing ICAR, CAR, and BYM2 spatial
 precisions:
 
 ```julia
@@ -604,39 +593,40 @@ chain_lip = sample(model_lip, NUTS(100, 0.65), 500)
 res_lip   = model_results_comprehensive(model_lip, chain_lip; au=data_scot.primary.au)
 ```
 
-The BYM2 parameterization eliminates variance inflation across rural districts, achieving
-optimal spatial smoothing ($\hat{\rho}_{\text{bym2}} = 0.84 \pm 0.08$) and matching published
+The BYM2 parameterization controls variance inflation across rural districts, estimating
+the spatial mixing parameter ($\hat{\rho}_{\text{bym2}} = 0.84 \pm 0.08$) and matching published
 INLA reference posteriors within $< 0.5\%$ relative tolerance.
 
-## 7.2. Large-Scale Marine Ecosystem Assessment: Scotian Shelf
+## Marine Ecosystem Assessment: Scotian Shelf
 
-In operational deployments across the Scotian Shelf (Northwest Atlantic, $600\text{ km} \times
-600\text{ km}$ domain), `TethysBayes` orchestrates the complete 7-tier marine ecological DAG:
-1. **Tier 1**: RFF Gaussian process mapping continuous bathymetry ($N = 1,000$ soundings),
-   deriving exact analytical slopes and circular $\text{BPI}_{25\text{km}}$.
-2. **Tier 2**: EIV regression modeling sediment granulometry ($N = 500$ stations) with spatial
-   covariance propagation.
-3. **Tier 3**: Spatiotemporal harmonic bottom temperature ($N = 1,000$ records across 10 years)
-   with separable BYM2 $\otimes$ AR1 space-time GMRFs.
-4. **Tier 4C**: Householder reflection community ordination (`eigen()`) extracting orthogonal
-   groundfish predator (PC1) and crustacean competitor (PC2) axes across $K_{\text{spp}} = 30$ species.
-5. **Tier 4D & 5D**: Stage-structured hurdle fields estimating juvenile nursery encounter
-   probabilities ($\text{HSI}_1$) and commercial male densities ($D_4$).
-6. **Step 6D**: Directional Markov advection kernels $\mathbf{\Gamma}_c(\nabla \text{HSI}_c, W)$
-   simulating ontogenetic dispersal trajectories.
-7. **Step 7D**: DuckDB zero-copy SQL discovery of critical Essential Fish Habitat (EFH)
-   sanctuaries for marine spatial planning.
+In deployments across the Scotian Shelf (Northwest Atlantic, $600\text{ km} \times
+600\text{ km}$ domain), `TethysBayes` executes the 7-tier marine ecological DAG:
+- **Tier 1**: RFF Gaussian process mapping continuous bathymetry ($N = 1,000$ soundings),
+  deriving analytical slopes and circular $\text{BPI}_{25\text{km}}$.
+- **Tier 2**: EIV regression modeling sediment granulometry ($N = 500$ stations) with spatial
+  covariance propagation.
+- **Tier 3**: Spatiotemporal harmonic bottom temperature ($N = 1,000$ records across 10 years)
+  with separable BYM2 $\otimes$ AR1 space-time GMRFs.
+- **Tier 4C**: Householder reflection community ordination (`eigen()`) extracting orthogonal
+  groundfish predator (PC1) and crustacean competitor (PC2) axes across $K_{\text{spp}} = 30$ species.
+- **Tier 4D & 5D**: Stage-structured hurdle fields estimating juvenile nursery encounter
+  probabilities ($\text{HSI}_1$) and commercial male densities ($D_4$).
+- **Step 6D**: Directional Markov advection kernels $\mathbf{\Gamma}_c(\nabla \text{HSI}_c, W)$
+  simulating ontogenetic dispersal trajectories.
+- **Step 7D**: DataFrame-based filtering of candidate Essential Fish Habitat (EFH)
+  refugia from Parquet-backed lakehouse results for marine spatial planning.
 
 ---
 
-# 8. Conclusion
+# Conclusion
 
-The **Bayesian Spatio-Temporal Models (`TethysBayes`)** ecosystem represents a major leap forward in
-scientific software for spatial and environmental statistics. By unifying declarative formula
+The **Bayesian Spatio-Temporal Models (`TethysBayes`)** package integrates declarative formula
 syntax, modular cut-posterior DAGs, analytical differential geometry, Householder-parameterized
-factor analysis, mechanistic movement PDEs, and zero-copy columnar database storage, `TethysBayes`
-empowers researchers to tackle previously intractable ecological and physical modeling
-challenges with mathematical rigor, reproducibility, and computational efficiency.
+factor analysis, mechanistic movement PDEs, and Parquet-backed Tethys lakehouse persistence.
+This architecture supports reproducible inference for multi-tier ecological and physical
+systems while maintaining explicit separation between upstream physical state estimation and
+downstream biological modeling. Lakehouse table reads materialize DataFrames in memory rather
+than executing out-of-core SQL queries.
 
 ---
 

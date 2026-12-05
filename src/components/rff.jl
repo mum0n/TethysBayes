@@ -18,14 +18,11 @@ The final effect is a linear combination of these features: \$f(x) = \\phi(x)^T 
 
 # Computational Methods
 - `:fixed` (Default, AD-friendly): The RFF weights `W` and biases `b` are pre-computed
-  based on the prior mean of the length_scale and are fixed during sampling. This is
-  the most efficient and numerically stable method.
+  based on the prior mean of the length_scale and held constant during sampling.
 - `:adaptive` (AD-friendly): The RFF weights `W` and biases `b` are treated as
-  parameters and sampled from priors centered on the fixed features. This allows the
-  model to learn the feature space but is computationally more intensive.
-- `:centered` (Didactic, Not AD-friendly): Uses fixed features but samples the
-  coefficients `β` directly from a scaled Normal distribution, which can be less
-  efficient for MCMC due to posterior correlations.
+  parameters and sampled from priors centered on the fixed features.
+- `:centered` (Didactic, Not AD-friendly): Uses fixed features and samples the
+  coefficients `β` directly from a scaled Normal distribution.
 
 # Inputs
 - **Required**:

@@ -1,57 +1,45 @@
 """
     Hyperbolic <: ComponentModel
 
-A component for a non-Euclidean Gaussian Process that operates in hyperbolic space,
-specifically the Poincaré disk model. This allows for modeling data with hierarchical
-or tree-like structures, where the notion of distance is warped.
-
-# Version
-v1.0.0
+Non-Euclidean Gaussian Process component defined on the Poincaré disk model of
+hyperbolic space with constant negative sectional curvature \$c < 0\$.
 
 # Mathematical Summary
-This component models a latent field \\(f(s)\\) as a draw from a Gaussian Process where
-the covariance is a function of the hyperbolic distance between points, not the
-Euclidean distance.
+The latent field \$f(s)\$ is modeled as a Gaussian Process whose covariance kernel is a
+function of the geodesic distance in the Poincaré disk:
 
-1.  **Poincaré Disk**: Input coordinates \$\\mathbf{s}\$ are assumed to lie within the
-    unit disk.
-2.  **Hyperbolic Distance**: The distance \$d_c(u, v)\$ between two points \$u, v\$ in
-    the Poincaré disk with curvature \$c < 0\$ is given by:
-    \$d_c(u, v) = \\frac{1}{\\sqrt{-c}} \\text{arccosh}\\left(1 + 2
-      \\frac{\\|u-v\\|^2}{(1-\\|u\\|^2)(1-\\|v\\|^2)}\\right)\$
-3.  **Kernel**: A standard kernel, such as the Squared Exponential, is applied to this
-    hyperbolic distance:
-    \$k(u, v) = \\sigma^2 \\exp\\left(-\\frac{d_c(u,v)^2}{2}\\right)\$
-    (assuming a fixed length_scale of 1).
-4.  **Latent Field**: The latent field \$\\boldsymbol{\\phi}\$ is then sampled from the resulting
-    multivariate normal distribution:
-    \$\\boldsymbol{\\phi} \\sim \\mathcal{N}(\\mathbf{0}, K)\$
-    where \$K\$ is the dense covariance matrix evaluated at all data points using the
-    hyperbolic kernel.
+- **Poincaré Disk Domain**: Input coordinates \$\\mathbf{s}\$ lie strictly inside the
+  open unit ball (\$\\|\\mathbf{s}\\|_2 < 1\$).
+- **Hyperbolic Geodesic Distance**: The distance \$d_c(u, v)\$ between points \$u, v\$ in
+  the Poincaré disk of curvature \$c < 0\$ is:
+  \$d_c(u, v) = \\frac{1}{\\sqrt{-c}} \\operatorname{arccosh}\\left(1 + 2 \\frac{\\|u - v\\|^2}{(1 - \\|u\\|^2)(1 - \\|v\\|^2)}\\right)\$.
+- **Covariance Kernel**: Applying a unit-scale squared exponential kernel to the
+  hyperbolic distance yields:
+  \$k(u, v) = \\sigma^2 \\exp\\left(-\\frac{d_c(u, v)^2}{2}\\right)\$.
+- **Latent Field**: The latent vector \$\\boldsymbol{\\phi}\$ is distributed as
+  \$\\boldsymbol{\\phi} \\sim \\mathcal{N}(\\mathbf{0}, K)\$ where \$K_{ij} = k(s_i, s_j)\$.
 
 # Computational Methods
-- `:noncentered` (Default, AD-friendly): Samples standard normal innovations and
-  transforms them using the Cholesky factor of the covariance matrix. Recommended
-  for gradient-based samplers like NUTS.
+- `:noncentered` (default): Non-centered Cholesky parameterization \$\\boldsymbol{\\phi} = L z\$
+  with \$K = L L^T\$ and \$z \\sim \\mathcal{N}(\\mathbf{0}, I)\$.
 
 # Inputs
 - **Required**:
-  - One or more coordinate variables (e.g., `x`, `y`) passed to `random()`. The coordinates
-    should be scaled to lie within the unit disk (i.e., \$\\|s\\| < 1\$).
+  - One or more coordinate variables (e.g., `x`, `y`) passed to `random()`, scaled to lie
+    within the open unit disk (\$\\|s\\|_2 < 1\$).
 - **Optional (in `random()` call)**:
-  - `sigma`: `UnivariateDistribution`, prior for the marginal standard deviation of the GP.
-    Default: `Exponential(1.0)`.
-  - `curvature`: `Real`, a fixed negative value for the space's curvature. Default: `-1.0`.
+  - `sigma`: `UnivariateDistribution` or `Real`, prior or fixed value for the marginal
+    standard deviation. Default: `Exponential(1.0)`.
+  - `curvature`: `Real`, fixed negative sectional curvature \$c < 0\$. Default: `-1.0`.
 
 # Outputs (Parameter Names)
-- `sigma_<key>`: The marginal standard deviation of the GP.
-- `innovations_<key>`: The raw standard normal innovations for the latent field.
-- `latent_<key>`: The reconstructed latent hyperbolic GP effect.
+- `sigma_<key>`: Marginal standard deviation of the GP.
+- `innovations_<key>`: Standard normal innovations for the latent field.
+- `latent_<key>`: Reconstructed latent hyperbolic GP effect.
 
 # Key References
 - Nickel, M., & Kiela, D. (2017). *Poincaré embeddings for learning hierarchical
-  representations*. Advances in neural information processing systems, 30.
-- Wikipedia: Poincaré disk model
+  representations*. Advances in Neural Information Processing Systems, 30.
 """
 struct Hyperbolic <: ComponentModel
     curvature::Real

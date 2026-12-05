@@ -1,50 +1,43 @@
 """
     AR1 <: ComponentModel
 
-A component model for a first-order autoregressive (AR1) process, fundamental for
-modeling time series data with serial correlation.
-
-# Version
-v1.0.0
+First-order autoregressive (AR1) component model for discrete-time series with
+serial correlation.
 
 # Mathematical Summary
-The AR1 process models the value of a latent field \$\\phi_t\$ at time \$t\$ as a
-fraction of its value at the previous time step, plus an independent innovation
-term \$\\epsilon_t\$:
-\$\\phi_t = \\rho \\phi_{t-1} + \\epsilon_t\$, where \$\\epsilon_t \\sim \\mathcal{N}(0,
-  \\sigma^2)\$
+The AR1 process models a latent field \$\\phi_t\$ at time step \$t\$ as a linear
+function of its value at \$t-1\$ plus an independent Gaussian innovation
+\$\\epsilon_t\$:
+\$\\phi_t = \\rho \\phi_{t-1} + \\epsilon_t\$, where \$\\epsilon_t \\sim \\mathcal{N}(0, \\sigma^2)\$.
 
-To ensure stationarity (\$-1 < \\rho < 1\$), the autocorrelation parameter \$\\rho\$ is
-parameterized via a `tanh` transformation of an unconstrained parameter:
-\$\\rho = \\tanh(\\rho_{\\text{unconstrained}})\$
+Stationarity (\$-1 < \\rho < 1\$) is enforced by mapping an unconstrained parameter
+through the hyperbolic tangent transformation:
+\$\\rho = \\tanh(\\rho_{\\text{unconstrained}})\$.
 
 # Computational Methods
-This component supports three numerical methods for temporal evolution,
-controlled by the `method` parameter in the `random()` call:
-1.  **:statespace** (Default, AD-friendly): Implemented using a numerically stable
-    state-space formulation. This is the recommended method for most applications.
-2.  **:spectral** (AD-friendly): Implemented using a spectral decomposition of the
-    AR(1) precision matrix. This method is fully differentiable and can be
-    advantageous for Hamiltonian Monte Carlo samplers.
-3.  **:centered** (Didactic, Not AD-friendly): Explicitly constructs the dense
-    Toeplitz covariance matrix and samples the latent field directly. This is a
-    didactic alternative that is less efficient for MCMC and not AD-compatible.
+Controlled by the `method` parameter in the `random()` call:
+- `:statespace` (default): Sequential state-space recursion with stationary
+  initial variance \$\\sigma^2 / (1 - \\rho^2)\$.
+- `:spectral`: Spectral decomposition of the AR(1) precision matrix.
+- `:centered`: Direct sampling from the dense Toeplitz covariance matrix.
+- `:marginalized`: Exact analytical marginalization of the latent field via sparse
+  tridiagonal Cholesky factorization.
 
 # Inputs
 - **Required**:
   - A temporal index variable (e.g., `year`) passed to `random()`.
 - **Optional (in `random()` call)**:
-  - `rho_unconstrained`: A `Distribution` for the prior on the unconstrained
-    autocorrelation parameter. Default: `Normal(0, 1.5)`.
-  - `sigma`: A `Distribution` for the prior on the innovations' standard deviation.
+  - `rho_unconstrained`: `Distribution` prior on the unconstrained autocorrelation
+    parameter. Default: `Normal(0, 1.5)`.
+  - `sigma`: `Distribution` prior on the innovation standard deviation.
     Default: `Exponential(1.0)`.
-  - `method`: A `Symbol` specifying the computational method (`:statespace`,
-    `:spectral`, or `:centered`). Default: `:statespace`.
+  - `method`: `Symbol` specifying the computational method (`:statespace`,
+    `:spectral`, `:centered`, or `:marginalized`). Default: `:statespace`.
 
 # Outputs (Parameter Names)
-- `rho_unconstrained_<key>`: The unconstrained parameter sampled by Turing.
-- `rho_<key>`: The transformed autocorrelation parameter, `tanh(rho_unconstrained_<key>)`.
-- `sigma_<key>`: The standard deviation of the AR1 innovations.
+- `rho_unconstrained_<key>`: Unconstrained autocorrelation parameter.
+- `rho_<key>`: Transformed autocorrelation parameter, `tanh(rho_unconstrained_<key>)`.
+- `sigma_<key>`: Standard deviation of the AR1 innovations.
 - `innovations_<key>`: Standard normal innovations driving the process.
 - `latent_field_<key>`: Reconstructed temporal latent field.
 
@@ -88,28 +81,17 @@ end
 """
     sigma_stable_scale(sigma, rho, ::Type{T})
 
-Standard-deviation factor for the AR(1) spectral field: \$\$\\sigma/\\sqrt{1-\\rho^2}\$\$ -- see
-below; the fraction is the whole point.
+Compute the stationary marginal standard deviation factor for the AR(1) spectral field:
 
-The conditional AR(1) prior is \$\$\\phi_1 \\sim N(0, \\sigma^2/(1-\\rho^2))\$ and
-\$\$\\phi_t \\mid \\phi_{t-1} \\sim N(\\rho\\phi_{t-1}, \\sigma^2/(1-\\rho^2))\$ , so the joint
-precision is \$Q = ((1-\\rho^2)/\\sigma^2)\\, Q_{\\text{base}}\$ with
-\$Q_{\\text{base}} = (1+\\rho^2)I + \\rho\\,T\$. Inverting gives eigenvalues
-\$\$\\lambda/((1-\\rho^2)/\\sigma^2)\$\$ of \$Q\$, hence a field covariance of
-\$\$\\sigma^2/((1-\\rho^2)\\lambda)\$\$. The \$\$\\sqrt{1-\\rho^2}\$\$ therefore goes in the
-**denominator**: it is the stationary scale that turns the innovation SD into the marginal
-SD, multiplying the stationary variance \$\$\\sigma^2/(1-\\rho^2)\$\$.
+    sigma / sqrt(1 - rho^2)
 
-This was the source of a real defect: the factor was absent, giving the field a marginal
-variance of \$\$\\sigma^2\$\$ instead of \$\$\\sigma^2/(1-\\rho^2)\$\$. An earlier attempt to fix
-it put the factor in the **numerator** -- the reciprocal -- and was caught because the
-implied \$\$\\operatorname{Var}(\\phi_1)\$\$ then no longer matched
-\$\$\\sigma^2/(1-\\rho^2)\$\$. \`scripts/_derive_ar1_scale.jl\` derives the direction from the
-generative model rather than from the code, which is what settled it.
-
-\`rho\` is \`tanh(...)\$ so \$|\\rho| < 1\$ mathematically, but it can round to \$\$\\pm 1\$ in
-floating point for a large unconstrained parameter, which would divide by zero. The floor
-keeps the result finite and positive.
+Under the stationary AR(1) specification, `phi_1 ~ N(0, sigma^2 / (1 - rho^2))` and
+`phi_t | phi_{t-1} ~ N(rho * phi_{t-1}, sigma^2 / (1 - rho^2))`, yielding the joint
+precision matrix `Q = ((1 - rho^2) / sigma^2) * Q_base` where
+`Q_base = (1 + rho^2) * I + rho * T`. The spectral covariance eigenvalues are
+`sigma^2 / ((1 - rho^2) * lambda)`, placing `sqrt(1 - rho^2)` in the denominator.
+A machine-epsilon floor prevents division by zero when floating-point evaluation of
+`tanh` saturates at `+-1`.
 """
 function sigma_stable_scale(sigma, rho, ::Type{T}) where {T<:Real}
     one_minus = one(T) - T(rho) * T(rho)
@@ -119,14 +101,12 @@ end
 """
     _ar1_covariance_matrix(rho, sigma, n, noise)
 
-Helper function to construct the dense Toeplitz covariance matrix for a stationary
-AR(1) process. Used by the `:centered` method. This version is CPU-only.
+Construct the dense Toeplitz covariance matrix for a stationary AR(1) process.
 """
 function _ar1_covariance_matrix(rho, sigma, n, noise)
     T_num = promote_type(typeof(rho), typeof(sigma), typeof(noise))
     var = sigma^2 / (one(T_num) - rho^2 + T_num(noise))
     
-    # Vectorized approach for creating the Toeplitz matrix
     time_diffs = abs.((1:n) .- (1:n)')
     C = var .* (rho .^ time_diffs)
     
@@ -136,34 +116,16 @@ end
 """
     _ar1_precision_matrix(rho, sigma, n, noise)
 
-Helper function to construct the sparse precision matrix for a stationary AR(1) process.
-This is used by the `:marginalized` method.
+Construct the tridiagonal precision matrix for a stationary AR(1) process:
+
+    Q = ((1 - rho^2) / sigma^2) * Q_base
+
+where `Q_base` has interior diagonal entries `1 + rho^2`, boundary diagonal entries `1`,
+and first off-diagonal entries `-rho`.
 """
 function _ar1_precision_matrix(rho, sigma, n, noise)
     T_num = promote_type(typeof(rho), typeof(sigma), typeof(noise))
     
-    # For a stationary AR(1) process, the precision matrix Q is tridiagonal.
-    # Q_tt = (1 + rho^2) / (sigma^2 * (1 - rho^2)) for t=2,...,n-1
-    # Q_11 = 1 / (sigma^2 * (1 - rho^2))
-    # Q_nn = 1 / (sigma^2 * (1 - rho^2))
-    # Q_t,t-1 = Q_t-1,t = -rho / (sigma^2 * (1 - rho^2))
-    
-    # To avoid division by (1 - rho^2) in each element, we can factor it out.
-    # Let Q_base be the precision matrix with the boundary rows set to 1.
-    # The conditional AR(1) prior is phi_1 ~ N(0, sigma^2/(1-rho^2)) and
-    # phi_t | phi_{t-1} ~ N(rho phi_{t-1}, sigma^2/(1-rho^2)), so the joint precision is
-    #     Q = Q_base * (1 - rho^2) / sigma^2
-    # (multiplication, not division -- see `sigma_stable_scale` for the derivation).
-    #
-    # NOTE: this function currently has NO CALLERS. The `:marginalized` method uses
-    # `_ar1_log_marginal_likelihood`, which derives its own precision. It was left in the
-    # reciprocal form `Q_base / (sigma^2 (1 - rho^2))`, which implies a field variance of
-    # `sigma^2 (1 - rho^2)` rather than `sigma^2 / (1 - rho^2)`. Fixed here so that wiring
-    # it up later cannot silently reintroduce the error, but be aware that the residual
-    # `sigma^2 (1 - rho^2)` vs `sigma^2 / (1 - rho^2)` discrepancy measured in
-    # `scripts/_verify_ar1_reshard.jl` refers to THIS dead helper, not to any live path.
-    
-    # Construct the tridiagonal matrix
     diag_val = fill(one(T_num) + rho^2, n)
     diag_val[1] = one(T_num)
     diag_val[n] = one(T_num)
@@ -172,7 +134,6 @@ function _ar1_precision_matrix(rho, sigma, n, noise)
     
     Q_base = Tridiagonal(off_diag_val, diag_val, off_diag_val)
     
-    # Scale by (1 - rho^2) / sigma^2, the conditional-prior factor derived above.
     return Symmetric(Q_base .* (one(T_num) - rho^2 + T_num(noise)) ./ sigma^2)
 end
 
@@ -306,22 +267,11 @@ function get_updates(
             hyper = spec_registry[:$(key)].hyper
             U = hyper.U
             L_base = hyper.L
-            # `L_base` are the eigenvalues of the :ar1 template (tridiagonal, 0 diagonal,
-            # -1 off-diagonal) and `U` its eigenvectors. The AR(1) base precision is
-            # Q_base = (1 + rho^2) I + rho * T, a linear function of that same T, so it
-            # shares T's eigenvectors and its eigenvalues are exactly
-            #     lambda = (1 + rho^2) + rho * L_base.
+            # `L_base` and `U` are the eigenvalues and eigenvectors of the `:ar1`
+            # tridiagonal adjacency template T. Since Q_base = (1 + rho^2) I + rho * T,
+            # its eigenvalues are lambda = (1 + rho^2) + rho * L_base.
             lambda_vals = (one(T) + rho^2) .+ rho .* L_base
-            # The prior covariance is Q^{-1} where
-            #     Q = (1 - rho^2)/sigma^2 * Q_base,
-            # i.e.  sigma^2/((1 - rho^2) * lambda) in the eigenbasis.
-            #
-            # The `sqrt(1 - rho^2)` factor was MISSING, so this path gave the field a
-            # marginal variance of `sigma^2` instead of `sigma^2/(1 - rho^2)` -- at
-            # rho = 0.9 the temporal field variance was understated by a factor of 5.3,
-            # and the :spectral method (the DEFAULT) silently fitted a different model
-            # from :centered. See `scripts/_verify_ar1_reshard.jl` and
-            # `scripts/_derive_ar1_scale.jl`.
+            # The stationary covariance in the eigenbasis is sigma^2 / ((1 - rho^2) * lambda).
             var_scale = sigma_stable_scale($(p_names.sigma), rho, T)
             diag_D = var_scale ./ sqrt.(lambda_vals .+ M.noise)
             $(p_names.latent_field) = U * (diag_D .* $(p_names.innovations))
@@ -437,10 +387,6 @@ function get_effects(
                 
                 for j in 1:n_samples
                     lambda_vals = (1.0 + rho_samples[j]^2) .+ rho_samples[j] .* L_base
-                    # Must match the model's spectral path exactly, including the
-                    # sqrt(1 - rho^2) factor -- see `sigma_stable_scale`. Reconstruction
-                    # silently disagreeing with the model it was fitted from is the same
-                    # class of bug as a wrong prior.
                     var_scale = sigma_stable_scale(sigma_samples[j], rho_samples[j], Float64)
                     diag_D = var_scale ./ sqrt.(lambda_vals .+ noise_val)
                     latent_field_samples[1:t_N_train, j] = U * (diag_D .* innovations_samples[j, :])

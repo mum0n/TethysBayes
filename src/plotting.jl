@@ -9,22 +9,20 @@ by TethysPlots.
 Version: v1.1.0
 """
 
-using TethysPlots: _poly_xy, _centroids_xy, _extract_polygons, _extract_centroids,
-                   _build_spatial_domain_grid, _reconstruct_spatial_surface,
-                   _extract_graph_edges_and_degrees, reconstruct_spatial_surface,
-                   build_spatial_domain_grid, extract_graph_edges_and_degrees
+using TethysPlots: poly_xy, centroids_xy, extract_polygons, extract_centroids,
+                   build_spatial_domain_grid, reconstruct_spatial_surface,
+                   extract_graph_edges_and_degrees
 
 
 """
     _resolve_temporal_coordinates(M, input_data, tm_len::Int, comp_key=nothing)
 
-Robustly infers and aligns temporal coordinates (raw per-observation time vector,
-sorted unique time units, and axis label) for plotting.
-Prevents observation index fallback (e.g. 1:560) when time units range across 1:10 or
-  calendar years.
+Infers and aligns temporal coordinates (raw per-observation time vector, sorted unique
+time units, and axis label) for plotting. Prevents observation-index fallback when time
+units correspond to discrete periods or calendar years.
 """
 function _resolve_temporal_coordinates(M, input_data, tm_len::Int, comp_key=nothing)
-    # 0. Check domain_values or t_values directly inside M
+    # Check domain_values or t_values directly inside M
     if !isnothing(M) && hasproperty(M, :domain_values) && !isnothing(comp_key)
         d_dict = M.domain_values
         if d_dict isa AbstractDict && haskey(d_dict, Symbol(comp_key))
@@ -43,7 +41,7 @@ function _resolve_temporal_coordinates(M, input_data, tm_len::Int, comp_key=noth
         end
     end
 
-    # 1. Search in input_data or M.data if available
+    # Search in input_data or M.data if available
     df_to_check = if !isnothing(input_data) && input_data isa DataFrame
         input_data
     elseif !isnothing(M) && hasproperty(M, :data) && !isnothing(M.data) && M.data isa DataFrame
@@ -79,7 +77,7 @@ function _resolve_temporal_coordinates(M, input_data, tm_len::Int, comp_key=noth
         end
     end
 
-    # 2. Check M.t_idx
+    # Check M.t_idx
     if !isnothing(M) && haskey(M, :t_idx) && !isnothing(M.t_idx) && !isempty(M.t_idx)
         t_vec = M.t_idx
         if length(t_vec) == tm_len
@@ -93,7 +91,7 @@ function _resolve_temporal_coordinates(M, input_data, tm_len::Int, comp_key=noth
         end
     end
 
-    # 3. Check M.t_values with interpolation if length matches tm_len
+    # Check M.t_values with interpolation if length matches tm_len
     if !isnothing(M) && hasproperty(M, :t_values) && !isnothing(M.t_values) && tm_len > 1
         tv = M.t_values
         grid_vals = collect(range(minimum(tv), maximum(tv), length=tm_len))
@@ -101,7 +99,7 @@ function _resolve_temporal_coordinates(M, input_data, tm_len::Int, comp_key=noth
         return (raw_t = grid_vals, unique_t = grid_vals, label = t_lbl)
     end
 
-    # 4. Check M.t_N (number of time steps)
+    # Check M.t_N (number of time steps)
     if !isnothing(M) && haskey(M, :t_N) && M.t_N > 0
         t_N = M.t_N
         unique_t = collect(1:t_N)
@@ -117,7 +115,7 @@ function _resolve_temporal_coordinates(M, input_data, tm_len::Int, comp_key=noth
         end
     end
 
-    # 5. Fallback: integer sequence
+    # Fallback: integer sequence
     unique_t = collect(1:tm_len)
     return (raw_t = unique_t, unique_t = unique_t, label = !isnothing(comp_key) ? string(comp_key) : "Time Index")
 end
@@ -126,12 +124,12 @@ end
 """
     _detect_spatial_coords(data, M=NamedTuple(), au=nothing)
 
-Safely discovers and extracts a two-column `Matrix{Float64}` of 2D spatial
-coordinates from the input dataset, model metadata `M`, or spatial partitioning `au`.
-Returns `nothing` if 2D coordinates cannot be identified.
+Discovers and extracts a two-column `Matrix{Float64}` of 2D spatial coordinates from the
+input dataset, model metadata `M`, or spatial partitioning `au`. Returns `nothing` if 2D
+coordinates cannot be identified.
 """
 function _detect_spatial_coords(data, M=NamedTuple(), au=nothing)
-    # 1. Direct DataFrame columns check
+    # Direct DataFrame columns check
     df_candidate = if !isnothing(data) && data isa DataFrame
         data
     elseif haskey(M, :data) && !isnothing(M.data) && M.data isa DataFrame
@@ -141,7 +139,7 @@ function _detect_spatial_coords(data, M=NamedTuple(), au=nothing)
     end
 
     if !isnothing(df_candidate)
-        # 1. Check component positional args first if present (matching formula variables)
+        # Check component positional args first if present (matching formula variables)
         if haskey(M, :components)
             for spec in M.components
                 vars = get(spec.params, :positional_args, Symbol[])
@@ -158,7 +156,7 @@ function _detect_spatial_coords(data, M=NamedTuple(), au=nothing)
             end
         end
 
-        # 2. Check detected coordinate column pairs
+        # Check detected coordinate column pairs
         detected = try
             _detect_xy_columns(df_candidate)
         catch
@@ -169,22 +167,22 @@ function _detect_spatial_coords(data, M=NamedTuple(), au=nothing)
         end
     end
 
-    # 2. Check centroids or points from au
+    # Check centroids or points from au
     if !isnothing(au) && (au isa NamedTuple || au isa AbstractDict)
         if haskey(au, :centroids) && !isnothing(au[:centroids])
-            xs, ys = _centroids_xy(au[:centroids])
+            xs, ys = centroids_xy(au[:centroids])
             if !isempty(xs)
                 return [xs ys]
             end
         elseif haskey(au, :pts) && !isnothing(au[:pts])
-            xs, ys = _centroids_xy(au[:pts])
+            xs, ys = centroids_xy(au[:pts])
             if !isempty(xs)
                 return [xs ys]
             end
         end
     end
 
-    # 3. Check M coordinates field
+    # Check M coordinates field
     if haskey(M, :coords) && !isnothing(M.coords)
         if M.coords isa AbstractMatrix && size(M.coords, 2) >= 2
             return Matrix{Float64}(M.coords[:, 1:2])
@@ -192,7 +190,7 @@ function _detect_spatial_coords(data, M=NamedTuple(), au=nothing)
     end
 
     if haskey(M, :s_coord_tuple) && !isnothing(M.s_coord_tuple)
-        xs, ys = _centroids_xy(M.s_coord_tuple)
+        xs, ys = centroids_xy(M.s_coord_tuple)
         if !isempty(xs)
             return [xs ys]
         end
@@ -203,16 +201,16 @@ end
 
 
 # -----------------------------------------------------------------------------
-# Section 5: High-Level Model Diagnostics & Reconstruction Visualization
+# High-Level Model Diagnostics & Reconstruction Visualization
 # -----------------------------------------------------------------------------
 
 """
-    bstm_plots(model_obj::DynamicPPL.Model, chain, res, M; au=nothing, data=nothing, outcome=1)
+    TethysBayes_plots(model_obj::DynamicPPL.Model, chain, res, M; au=nothing, data=nothing, outcome=1)
 
-Primary diagnostic and effect visualization engine for the `bstm` framework.
-Takes model results and generates standard diagnostic plots:
+Diagnostic and effect visualization engine for the `TethysBayes` framework.
+Generates standard diagnostic plots from fitted model results:
 - Posterior Predictive Check (PPC)
-- Fixed Effects coefficients
+- Fixed effects coefficients
 - Conditional / marginal covariate effects
 - Component-wise spatial, temporal, seasonal, smooth, and mixed effects
 - Spatiotemporal interaction grids
@@ -276,7 +274,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
 
     coords_detected = _detect_spatial_coords(input_data, M, au)
 
-    # --- 1. Posterior Predictive Check ---
+    # --- Posterior Predictive Check ---
     if !isnothing(pred_denoised) && !isnothing(y_obs)
         pred_summary = is_mv ? (outcome <= length(pred_denoised) ? pred_denoised[outcome] : nothing) : pred_denoised
         y_o = _extract_outcome_vec(y_obs, outcome)
@@ -335,7 +333,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
         end
     end
 
-    # --- 2. Helper function for spatial maps (handles continuous surface & discrete units) ---
+    # --- Helper function for spatial maps (handles continuous surface & discrete units) ---
     function _render_spatial_effect(field_data, title_str, polys, cents; coords=nothing, kwargs...)
         if isnothing(field_data) || !hasproperty(field_data, :mean)
             return nothing
@@ -403,7 +401,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
                 kwargs...
             )
         elseif !isnothing(cents)
-            xs, ys = _centroids_xy(cents)
+            xs, ys = centroids_xy(cents)
             return plot_spatial_surface(
                 [xs ys], unit_vals;
                 title=title_str,
@@ -498,7 +496,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
         end
     end
 
-    # --- 3. Fixed Effects Plots ---
+    # --- Fixed Effects Plots ---
     if !isnothing(effects) && hasproperty(effects, :fixed) && !isnothing(effects.fixed)
         fe_summary = is_mv ? effects.fixed[outcome] : effects.fixed
         if hasproperty(fe_summary, :mean) && !all(iszero, fe_summary.mean) 
@@ -516,7 +514,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
         end
     end
 
-    # --- 4. Conditional Effects Plots ---
+    # --- Conditional Effects Plots ---
     conditional_plots = Dict{Symbol, Any}()
     conditional_plots_data = Dict{Symbol, Any}()
     all_covariates = String[]
@@ -576,7 +574,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
         plots_data[:conditional_effects] = conditional_plots_data
     end
 
-    # --- 5. Component-wise Plotting ---
+    # --- Component-wise Plotting ---
     smooth_effects_plots = Dict{Symbol, Any}()
     smooth_effects_plots_data = Dict{Symbol, Any}()
     if !isnothing(effects)
@@ -645,7 +643,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
                     plots[Symbol("smooth_$(key)")] = p
                     if !isnothing(coords_detected) &&
                        size(coords_detected, 1) == length(main_effect_summary.mean)
-                        recon_p = _reconstruct_spatial_surface(
+                        recon_p = reconstruct_spatial_surface(
                             coords_detected, vec(main_effect_summary.mean)
                         )
                         plots_data[plot_key] = (
@@ -673,7 +671,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
                         plots[plot_key_struct] = p_struct
                         if !isnothing(coords_detected) &&
                            size(coords_detected, 1) == length(struct_summary.mean)
-                            recon_p = _reconstruct_spatial_surface(
+                            recon_p = reconstruct_spatial_surface(
                                 coords_detected, vec(struct_summary.mean)
                             )
                             plots_data[plot_key_struct] = (
@@ -700,7 +698,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
                         plots[plot_key_unstruct] = p_unstruct
                         if !isnothing(coords_detected) &&
                            size(coords_detected, 1) == length(unstruct_summary.mean)
-                            recon_p = _reconstruct_spatial_surface(
+                            recon_p = reconstruct_spatial_surface(
                                 coords_detected, vec(unstruct_summary.mean)
                             )
                             plots_data[plot_key_unstruct] = (
@@ -877,7 +875,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
                                 colorbar_title=string(key)
                             )
                             smooth_effects_plots[plot_key] = p_2d
-                            recon_2d = _reconstruct_spatial_surface(c_2d, vec(main_effect_summary.mean))
+                            recon_2d = reconstruct_spatial_surface(c_2d, vec(main_effect_summary.mean))
                             smooth_effects_plots_data[plot_key] = (x=recon_2d.grid_x, y=recon_2d.grid_y, z=recon_2d.surface)
                             plots[Symbol("smooth_$(plot_key)")] = p_2d
                         end
@@ -891,7 +889,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
         plots_data[:smooth_effects] = smooth_effects_plots_data
     end
 
-    # --- 6. Spatiotemporal Interaction Effects ---
+    # --- Spatiotemporal Interaction Effects ---
     if !isnothing(effects) && hasproperty(effects,
         :st_interaction) && !isnothing(effects.st_interaction)
         st_summary = is_mv ? effects.st_interaction[outcome] : effects.st_interaction
@@ -908,7 +906,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
         end
     end
 
-    # --- 6b. Spatiotemporal Trajectory Curves & Spacetime Map Slice ---
+    # --- Spatiotemporal Trajectory Curves & Spacetime Map Slice ---
     if !isnothing(pred_denoised)
         pred_summary = is_mv ? pred_denoised[outcome] : pred_denoised
         if hasproperty(pred_summary, :mean)
@@ -947,7 +945,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
                 unique_s = sort(unique(s_vec))
 
                 if length(unique_s) > 1
-                    # 1. Multi-unit Timeseries
+                    # Multi-unit Timeseries
                     p_temporal_curves = Plots.plot(title="Temporal Fitted Trajectories across Units", xlabel=t_label, ylabel="Fitted Value", legend=false)
                     for u in unique_s
                         mask_u = s_vec .== u
@@ -968,7 +966,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
                     end
                 end
 
-                # 2. Spacetime Predictions Maps across ALL time slices
+                # Spacetime prediction maps across all time slices
                 n_units = !isnothing(polygons) ? length(polygons) : (!isnothing(centroids) ? length(centroids) : length(unique_s))
                 
                 valid_y_p = filter(!isnan, y_p_all)
@@ -1035,7 +1033,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
         end
     end
 
-    # --- 7. Spatially Varying Coefficients (SVC) Plots ---
+    # --- Spatially Varying Coefficients (SVC) Plots ---
     if !isnothing(effects) && haskey(M, :components)
         for spec in M.components
             if spec.structure == :svc
@@ -1058,7 +1056,7 @@ function _bstm_plots_impl(model_obj, chain, res, M; au=nothing, data=nothing, ou
         end
     end
 
-    # --- 8. Hierarchical Effects (Mixed Effects) Plots ---
+    # --- Hierarchical Effects (Mixed Effects) Plots ---
     if !isnothing(effects) && hasproperty(effects,
         :mixed_effects) && !isnothing(effects.mixed_effects)
         mixed_plots = Dict{Symbol, Any}()
@@ -1107,8 +1105,8 @@ end
     save_plots(plots_obj, save_dir::AbstractString; prefix::String="", fmt::String="png",
       dpi::Integer=150)
 
-Saves all plots in a `plots` NamedTuple/Dict or `bstm_plots` result to `save_dir`.
-Automatically saves `Plots.Plot` objects as `fmt` (default: `"png"`) and `LeafletMap` objects as `.html`.
+Saves all plots in a `plots` NamedTuple/Dict or `TethysBayes_plots` result to `save_dir`.
+Writes `Plots.Plot` objects in format `fmt` (default: `"png"`) and `LeafletMap` objects as `.html`.
 """
 function save_plots(plots_obj, save_dir::AbstractString; prefix::String="", fmt::String="png",
     dpi::Integer=150)
@@ -1152,17 +1150,17 @@ function save_plots(plots_obj, save_dir::AbstractString; prefix::String="", fmt:
 end
 
 """
-    bstm_plots(res::NamedTuple; au=nothing, data=nothing, outcome=1, save_dir=nothing,
+    TethysBayes_plots(res::NamedTuple; au=nothing, data=nothing, outcome=1, save_dir=nothing,
       save_prefix="", fmt="png", dpi=150)
-    bstm_plots(res::NamedTuple, data::Any; au=nothing, outcome=1, save_dir=nothing,
+    TethysBayes_plots(res::NamedTuple, data::Any; au=nothing, outcome=1, save_dir=nothing,
       save_prefix="", fmt="png", dpi=150)
-    bstm_plots(model::DynamicPPL.Model, chain, res; au=nothing, data=nothing, outcome=1,
+    TethysBayes_plots(model::DynamicPPL.Model, chain, res; au=nothing, data=nothing, outcome=1,
       save_dir=nothing, save_prefix="", fmt="png", dpi=150)
-    bstm_plots(model::DynamicPPL.Model, chain; au=nothing, data=nothing, outcome=1,
+    TethysBayes_plots(model::DynamicPPL.Model, chain; au=nothing, data=nothing, outcome=1,
       alpha=0.05, save_dir=nothing, save_prefix="", fmt="png", dpi=150)
 
 Generates diagnostic, spatial, temporal, fixed, and conditional effect plots from model results.
-Optionally saves all generated figures to `save_dir`.
+Optionally saves generated figures to `save_dir`.
 """
 function bstm_plots(res::NamedTuple; au=nothing, data=nothing, outcome=1, save_dir=nothing,
     save_prefix="", fmt="png", dpi=150)
@@ -1225,7 +1223,7 @@ end
 """
     model_results_plots(res)
 
-Convenience utility to display all plots generated by `bstm_plots`.
+Displays all plots generated by `TethysBayes_plots`.
 """
 function model_results_plots(res)
     plots_obj = hasproperty(res, :plots) ? res.plots : res
@@ -1251,7 +1249,7 @@ end
 
 
 # -----------------------------------------------------------------------------
-# Section 10: Population Attributable Risk Plots
+# Population Attributable Risk Plots
 # -----------------------------------------------------------------------------
 
 """
@@ -1291,7 +1289,7 @@ end
 
 
 # -----------------------------------------------------------------------------
-# Section 11: Bayesian Diagnostics & Advanced Spatiotemporal Plots
+# Bayesian Diagnostics & Spatiotemporal Plots
 # -----------------------------------------------------------------------------
 
 """

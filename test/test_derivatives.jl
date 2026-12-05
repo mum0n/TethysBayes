@@ -210,7 +210,7 @@ end
 
         query_coords = DataFrame(s_x = [30.0, 60.0], s_y = [30.0, 60.0])
 
-        # 1. Nystrom Low-Rank Sparse GP
+        # Nystrom Low-Rank Sparse GP
         m_nystrom = @tbm(
             likelihood(depth) ~ intercept() + random(s_x, s_y, model=nystrom, n_inducing=8),
             df_test, verbose=false
@@ -230,7 +230,7 @@ end
         @test haskey(res_nystrom.metrics, :bpi)
         @test size(res_nystrom.samples.elevation) == (2, 20)
 
-        # 2. FITC Inducing Point Sparse GP
+        # FITC Inducing Point Sparse GP
         m_fitc = @tbm(
             likelihood(depth) ~ intercept() + random(s_x, s_y, model=fitc, n_inducing=8),
             df_test, verbose=false
@@ -250,7 +250,7 @@ end
         @test haskey(res_fitc.metrics, :bpi)
         @test size(res_fitc.samples.elevation) == (2, 20)
 
-        # 3. Spatially Varying Coefficients (SVC)
+        # Spatially Varying Coefficients (SVC)
         m_svc = @tbm(
             likelihood(depth) ~ intercept() + (temp |> random(s_x, s_y, model=rff, n_features=10)),
             df_test, verbose=false

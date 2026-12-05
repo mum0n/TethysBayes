@@ -309,8 +309,7 @@ function get_effects(
         trajectories_cpu = zeros(Float64, N_total, n_samples)
         for i in 1:n_samples
             if SciMLBase.successful_retcode(sim[i])
-                # Solution is on CPU since the problem was defined on CPU.
-                # We extract the first state variable's trajectory.
+                # Extract the first state variable's trajectory.
                 trajectories_cpu[:, i] = sim[i][1, :]
             else
                 trajectories_cpu[:, i] .= NaN

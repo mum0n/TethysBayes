@@ -1,5 +1,5 @@
 # ==============================================================================
-# TethysBayes Model Configuration: Scotian Shelf Bathymetry (DuckDB Output)
+# TethysBayes Model Configuration: Scotian Shelf Bathymetry (Lakehouse Output)
 # Model 1: Random Fourier Features (RFF) Continuous Spatial Field
 # Reference: docs/bathymetry/bathymetry.md# Usage:
 #   julia --project=. scripts/TethysBayesr.jl <config.toml> [options]
@@ -8,8 +8,8 @@
 # ==============================================================================
 
 [metadata]
-name = "scotian_shelf_rff_duckdb"
-description = "Random Fourier Features (RFF) bathymetry model with DuckDB relational output"
+name = "scotian_shelf_rff_lakehouse"
+description = "Random Fourier Features (RFF) bathymetry model with Parquet lakehouse output"
 project = "Scotian Shelf Ecosystem Mapping"
 author = "Jae S. Choi"
 
@@ -41,7 +41,7 @@ target_accept = 0.8
 progress = true
 
 [output]
-path = "work/scotian_shelf_rff.duckdb"
-format = "duckdb"
+path = "work/scotian_shelf_rff"
+format = "lakehouse"
 compress = true
 table_prefix = "rff_"

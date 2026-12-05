@@ -108,7 +108,7 @@ end
                 n_samples = 25
             );
             master_au = au_master,
-            duckdb_path = ":memory:",
+            lakehouse_path = nothing,
             verbose = false
         )
 

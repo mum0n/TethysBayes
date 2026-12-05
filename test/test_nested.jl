@@ -59,7 +59,7 @@ end
     end
 
     @testset "Dimension Alignment & Explicit Observation Mapping" begin
-        # 1. Observation count mismatch without mapping must raise ArgumentError
+        # Observation count mismatch without mapping must raise ArgumentError
         data_lo_mismatch = DataFrame(
             y_lo = randn(35),
             x = randn(35)
@@ -72,7 +72,7 @@ end
             low_data = data_lo_mismatch
         )
 
-        # 2. Valid mapping via column symbol
+        # Valid mapping via column symbol
         data_hi_mapped = copy(data_hi)
         data_hi_mapped[!, :lo_idx] = rand(1:35, n_hi)
 
@@ -87,7 +87,7 @@ end
         @test length(cfg_col_map.nested_components[:proxy].mapping) == n_hi
         @test cfg_col_map.nested_components[:proxy].mapping == data_hi_mapped.lo_idx
 
-        # 3. Valid mapping via explicit vector
+        # Valid mapping via explicit vector
         explicit_idx = rand(1:35, n_hi)
         cfg_vec_map = TethysBayes.TethysBayes_config(
             "likelihood(y_hi) ~ 1 + " *
@@ -99,7 +99,7 @@ end
         )
         @test cfg_vec_map.nested_components[:proxy].mapping == explicit_idx
 
-        # 4. Out-of-bounds mapping index must raise BoundsError
+        # Out-of-bounds mapping index must raise BoundsError
         invalid_bounds_idx = copy(explicit_idx)
         invalid_bounds_idx[1] = 999  # Exceeds sub_N = 35
         @test_throws BoundsError TethysBayes.TethysBayes_config(
@@ -111,7 +111,7 @@ end
             invalid_bounds_idx = invalid_bounds_idx
         )
 
-        # 5. Mapping length mismatch must raise DimensionMismatch
+        # Mapping length mismatch must raise DimensionMismatch
         short_idx = explicit_idx[1:10]
         @test_throws DimensionMismatch TethysBayes.TethysBayes_config(
             "likelihood(y_hi) ~ 1 + " *
@@ -165,10 +165,7 @@ end
 
         code_str, _, _ = TethysBayes.TethysBayes_text_assembler(cfg, :test_nested_model)
 
-        # Sub-model weight and priors.
-        # NOTE: these are emitted as plain `name ~ dist` statements; the legacy
-        # `DynamicPPL.NamedDist(dist, :name)` wrapper was removed from DynamicPPL
-        # and the left-hand side already supplies the variable name.
+        # Sub-model weight and priors are emitted as direct `name ~ dist` statements.
         @test occursin("rho_nested_proxy ~ Normal(1.0, 0.5)", code_str)
         @test !occursin("NamedDist", code_str)
         @test occursin("intercept_proxy ~", code_str)
@@ -223,7 +220,7 @@ end
     end
 
     @testset "Alternative 2: Declarative Paired Multi-Equation Syntax" begin
-        # 1. TethysBayes_config with paired specifications
+        # TethysBayes_config with paired specifications
         cfg_paired = TethysBayes.TethysBayes_config(
             :primary => (
                 formula = "likelihood(y_hi) ~ 1 + fixed(x) + transfer(:proxy)",
@@ -239,12 +236,12 @@ end
         @test haskey(cfg_paired.nested_components, :proxy)
         @test cfg_paired.nested_components[:proxy].coupling_prior == Normal(0.0, 1.0)
 
-        # 2. ParamRegistry reflects custom coupling prior
+        # ParamRegistry reflects custom coupling prior
         reg_paired = TethysBayes.build_param_registry(cfg_paired)
         @test haskey(reg_paired.descriptors, :rho_nested_proxy)
         @test reg_paired.descriptors[:rho_nested_proxy].prior == Normal(0.0, 1.0)
 
-        # 3. Model instantiation with @tbm macro using unquoted paired expressions
+        # Model instantiation with @tbm macro using unquoted paired expressions
         model_paired = @tbm(
             :primary => (
                 formula = likelihood(y_hi) ~ 1 + fixed(x) + transfer(:proxy),
@@ -263,13 +260,13 @@ end
         @test any(k -> occursin("rho_nested_proxy", string(k)), keys(chain_paired))
         @test any(k -> occursin("beta_proxy", string(k)), keys(chain_paired))
 
-        # 4. Reconstruction with transfer_results
+        # Reconstruction with transfer_results
         res_paired = TethysBayes.reconstruct(chain_paired, cfg_paired)
         @test haskey(res_paired, :transfer_results)
         @test haskey(res_paired.transfer_results, :proxy)
         @test length(res_paired.predictions_denoised.mean) == n_hi
 
-        # 5. Paired specification with observation mapping
+        # Paired specification with observation mapping
         data_lo_30 = DataFrame(y_lo = randn(30), x = randn(30))
         data_hi_map = copy(data_hi)
         data_hi_map[!, :lo_idx] = rand(1:30, n_hi)
@@ -312,7 +309,7 @@ end
             temp = randn(n_tier)
         )
 
-        # 1. Multi-Strata Factorial Resolution
+        # Multi-Strata Factorial Resolution
         res_single = TethysBayes._resolve_nested_strata(data_hi_enh, :region)
         @test res_single.n_strata == 3
         @test length(res_single.strata_levels) == 3
@@ -328,7 +325,7 @@ end
         @test res_multi.factor_dims[:depth_stratum] == 2
         @test length(res_multi.factor_indices[:region]) == n_tier
 
-        # 2. Coupling Modes & ParamRegistry
+        # Coupling Modes & ParamRegistry
         cfg_mult = TethysBayes.TethysBayes_config(
             :primary => (
                 formula = "likelihood(y_hi) ~ 1 + fixed(x) + transfer(:proxy)",
@@ -376,7 +373,7 @@ end
         @test reg_tensor.descriptors[:rho_nested_proxy_region].shape == (3,)
         @test reg_tensor.descriptors[:rho_nested_proxy_depth_stratum].shape == (2,)
 
-        # 3. Hierarchical 3-Tier Cascading Assembly
+        # Hierarchical 3-Tier Cascading Assembly
         cfg_3tier = TethysBayes.TethysBayes_config(
             :primary => (
                 formula = "likelihood(y_hi) ~ 1 + fixed(x) + transfer(:mid)",
@@ -406,7 +403,7 @@ end
         @test occursin("eta_sub_mid = eta_sub_mid .+ rho_nested_mid_coarse .* eta_sub_mid_coarse", code_3tier)
         @test occursin("eta = eta .+ rho_nested_mid .* eta_sub_mid", code_3tier)
 
-        # 4. End-to-End Prior Sampling & Reconstruction
+        # End-to-End Prior Sampling & Reconstruction
         model_3tier = @tbm(
             :primary => (
                 formula = likelihood(y_hi) ~ 1 + fixed(x) + transfer(:mid),

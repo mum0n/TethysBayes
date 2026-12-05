@@ -1,19 +1,15 @@
 """
     AStar <: ComponentModel
 
-A component model for Bayesian goal-directed migratory pathfinding and least-cost
-corridor inference on irregular spatial graphs. It models spatial random effects
-parameterized by habitat resistance and travel friction, with native support for
-errors-in-variables propagation of habitat suitability index (HSI) uncertainty.
-
-# Version
-v1.0.0
+Component model for Bayesian goal-directed migratory pathfinding and least-cost
+corridor inference on irregular spatial graphs. Models spatial random effects
+parameterized by habitat resistance and travel friction, with errors-in-variables
+propagation of habitat suitability index (HSI) uncertainty.
 
 # Mathematical Summary
-While circuit theory models undirected, exploratory diffusive flux across all possible
-pathways, migratory animals frequently exhibit goal-directed navigation toward known
-spawning, feeding, or overwintering grounds. The `AStar` component integrates the
-heuristic ``A^*`` search algorithm into the Bayesian hierarchical modeling framework.
+Whereas circuit theory models undirected diffusive flux across all pathways,
+the `AStar` component integrates heuristic ``A^*`` search into the hierarchical
+spatial model for goal-directed movement between origin and destination habitats.
 
 Let ``\\mathbf{W}`` be the graph adjacency matrix with physical cell centroid
 coordinates ``\\mathbf{x}_u \\in \\mathbb{R}^2``. When HSI standard errors
@@ -46,8 +42,8 @@ W_{A, uv} = W_{uv} \\cdot \\exp(-\\beta \\cdot r_{uv})
 \\mathbf{s} \\sim \\mathcal{N}\\left( \\mathbf{0},
   \\left( \\frac{1}{\\sigma^2} \\mathbf{Q}_A \\right)^{-1} \\right)
 ```
-Locations connected by low-friction corridors share strong spatial covariance, while
-barriers (land, unsuitable thermal regimes) decouple spatial correlation.
+Units connected by low-friction corridors share strong spatial covariance, whereas
+high-friction barriers decouple spatial correlation.
 
 # Posterior Inference on Least-Cost Corridors
 When tag release (`sources`) and recapture (`sinks`) nodes are provided, the

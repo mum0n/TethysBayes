@@ -1,81 +1,61 @@
-# File: c:\home\jae\projects\TethysBayes\src\components\fitc.jl
+# File: src/components/fitc.jl
 """
     FITC <: ComponentModel
 
-A component model for sparse Gaussian Processes. It supports two common
-approximations: FITC (Fully Independent Training Conditional) and VFE
-(Variational Free Energy), also known as DTC (Deterministic Training Conditional).
-
-# Version
-v1.0.0
+Sparse Gaussian Process component supporting Fully Independent Training Conditional
+(`:fitc`), Deterministic Training Conditional (`:dtc`), and Variational Free Energy
+(`:vfe`) inducing-point approximations.
 
 # Mathematical Summary
-Both methods approximate a full GP using a small set of \$M\$ inducing points \$Z\$.
-The latent GP values \$f\$ are modeled as:
+Each method approximates a full Gaussian Process using \$M\$ inducing locations \$Z\$.
+The latent field \$f\$ is modeled as:
 \$f \\sim \\mathcal{N}(\\mu_f, \\Sigma_f)\$
-where the conditional mean is \$\\mu_f = K_{XZ} K_{ZZ}^{-1} u\$, with \$u \\sim
-  \\mathcal{N}(0, K_{ZZ})\$.
+with conditional mean \$\\mu_f = K_{XZ} K_{ZZ}^{-1} u\$ and inducing values
+\$u \\sim \\mathcal{N}(0, K_{ZZ})\$.
 
-The methods differ in their covariance approximation:
-- **`:fitc` (default)**: **Fully Independent Training Conditional.** With the inducing
-  values whitened, \$\\mathbf{A} = K_{ZZ}^{-1/2} K_{XZ}\$ and the training-point prior taken as
-  \$K_{nn} = \\sigma^2 I\$, the conditional variance is
-  \$\\lambda_i = \\sigma^2 - [\\mathbf{A}\\mathbf{B}^{-1}\\mathbf{A}']_{ii}\$ with
-  \$\\mathbf{B} = I + \\mathbf{A}'\\mathbf{A}/\\sigma^2\$. Conditionally exact at the observed
-  points.
-- **`:dtc`**: **Deterministic Training Conditional** / project-and-process.
-  \$\\lambda_i = \\sigma^2 - [\\mathbf{A}\\mathbf{A}']_{ii}\$, i.e. the same expression with
-  and `lambda` subtracts that term, so `lambda_fitc >= lambda_dtc`: **FITC keeps the
-  larger conditional variance, so DTC is the more aggressive of the two.** Its diagonal
-  \$\\Sigma\$ stays a valid **prior** at locations the model never saw, whereas FITC's
-  \$\\Sigma\`\` is tied to the training set and is not. Prefer `:dtc` for out-of-sample work.
-- **`:vfe`**: A pure low-rank approximation, \$\\Sigma_f = Q_{XX}\$: mean only, no diagonal
-  term, so the variance is **underestimated** by construction. Kept for didactic purposes.
-
-> ⚠️ **Behaviour change.** Before this, \`method = :fitc\` computed the **DTC** expression --
-> the label was simply wrong. It overstated the conditional variance by 0.98x at M = 5,
-> 1.11x at M = 20 and 1.31x at M = 40, i.e. worse with more inducing points. Existing models
-> written as \`:fitc\` therefore produce **different** fitted values now. Use \`:dtc\` to
-> reproduce the old behaviour.
+With whitened cross-covariance \$\\mathbf{A} = K_{XZ} L_{ZZ}^{-T}\$ (where \$K_{ZZ} = L_{ZZ} L_{ZZ}^T\$)
+and prior marginal variance \$K_{nn} = \\sigma^2 I\$, the methods differ in the diagonal
+conditional variance \$\\lambda_i\$:
+- **`:fitc` (default)**: Fully Independent Training Conditional:
+  \$\\lambda_i = \\sigma^2 - [\\mathbf{A}\\mathbf{B}^{-1}\\mathbf{A}^T]_{ii}\$, where
+  \$\\mathbf{B} = I + \\sigma^{-2} \\mathbf{A}^T \\mathbf{A}\$.
+- **`:dtc`**: Deterministic Training Conditional:
+  \$\\lambda_i = \\sigma^2 - [\\mathbf{A}\\mathbf{A}^T]_{ii}\$. Because \$\\mathbf{B}^{-1} \\preceq I\$,
+  \$\\lambda_{\\text{fitc}} \\ge \\lambda_{\\text{dtc}}\$. The DTC diagonal variance depends only
+  on the inducing set \$Z\$ and the evaluation location, defining a consistent prior at
+  out-of-sample coordinates.
+- **`:vfe`**: Low-rank projection \$\\Sigma_f = Q_{XX} = K_{XZ} K_{ZZ}^{-1} K_{ZX}\$ with zero
+  residual diagonal variance (\$\\lambda_i = 0\$).
 
 # Computational Methods
-- `:fitc` (default, AD-friendly): true FITC, as derived above.
-- `:dtc` (AD-friendly): DTC / project-and-process diagonal. Proper prior; use this for
-  prediction at unobserved locations.
-- `:vfe` (didactic, AD-friendly): mean-only low-rank approximation. Underestimates variance.
+- `:fitc` (default): FITC conditional diagonal variance.
+- `:dtc`: DTC conditional diagonal variance.
+- `:vfe`: Low-rank mean projection without diagonal residual variance.
 
 # Inputs
 - **Required**:
   - One or more coordinate variables (e.g., `x`, `y`) passed to `random()`.
 - **Optional (in `random()` call)**:
-  - `n_inducing`: `Int`, the number of inducing points. Default: `20`.
-  - `kernel`: `String`, the name of the kernel function (e.g., `"se"`, `"matern32"`).
+  - `n_inducing`: `Int`, number of inducing points. Default: `20`.
+  - `kernel`: `String`, covariance kernel name (e.g., `"se"`, `"matern32"`).
     Default: `"se"`.
-  - `sigma`: `UnivariateDistribution`, prior for the marginal standard deviation of the GP.
-    Default: `Exponential(1.0)`.
-  - `length_scale`: `UnivariateDistribution` or `Vector{<:UnivariateDistribution}`, prior for
-    the kernel length_scale(s). Default: `Gamma(2, 0.5)`.
-  - `method`: `Symbol`, approximation method (`:fitc` or `:vfe`). Default: `:fitc`.
-  - `knot_method`: `Symbol`, method for placing inducing points (`:kmeans`, `:random`,
+  - `sigma`: `UnivariateDistribution` or `Real`, prior or fixed value for the marginal
+    standard deviation. Default: `Exponential(1.0)`.
+  - `length_scale`: `UnivariateDistribution`, `Vector{<:UnivariateDistribution}`, or `Real`,
+    prior or fixed value for the kernel length scale(s). Default: `Gamma(2, 0.5)`.
+  - `method`: `Symbol`, approximation method (`:fitc`, `:dtc`, or `:vfe`). Default: `:fitc`.
+  - `knot_method`: `Symbol`, inducing-point placement strategy (`:kmeans`, `:random`,
     `:quantile`, `:range`). Default: `:kmeans`.
 
 # Outputs (Parameter Names)
-- `sigma_<key>`: The marginal standard deviation of the GP.
-- `ls_<key>`: The kernel length_scale(s).
-- `inducing_innovations_<key>`: Raw standard normal innovations for the inducing points.
-- `diag_innovations_<key>`: Raw standard normal innovations for the diagonal correction (for
-  `:fitc` method).
-- `latent_<key>`: The reconstructed latent GP effect.
+- `sigma_<key>`: Marginal standard deviation of the GP.
+- `ls_<key>`: Kernel length scale(s).
+- `inducing_innovations_<key>`: Standard normal innovations at the inducing points.
+- `diag_innovations_<key>`: Standard normal innovations for the diagonal residual variance
+  (for `:fitc` and `:dtc`).
+- `latent_<key>`: Reconstructed latent GP effect.
 """
 struct FITC <: ComponentModel
-    # `length_scale` accepts a Real as well as a Distribution, so a component hyperparameter
-    # can be pinned to a constant. `_prior_or_constant` turns a Real into `name = value`
-    # rather than a prior, and the struct field must accept it or the model fails to build
-    # with a `convert` MethodError naming the *struct*, not the formula. `sigma` already
-    # allowed Real; `length_scale` did not, and L11's constant-pinning work did not cover this
-    # component. Widening it also makes the prior analytically checkable end-to-end: with both
-    # pinned, the latent field has a known covariance under `Prior()`, which is the only way
-    # to test this component's variance without fitting it.
     length_scale::Union{Distribution, Real, Vector{<:Distribution}}
     sigma::Union{Distribution, Real}
     n_inducing::Int
@@ -136,16 +116,11 @@ function get_priors(
         length_scale_priors_str = join([_distribution_to_string(p) for p in m.length_scale], ", ")
         push!(priors, "$(p_names.length_scale) ~ Product([$(length_scale_priors_str)])")
     else
-        # Route through `_prior_or_constant`, as `sigma` above already does. Calling
-        # `_distribution_to_string` directly raised `MethodError: no method matching
-        # _distribution_to_string(::Float64)` for a pinned length scale, so the constant case
-        # was unreachable even though the struct field allowed it.
         push!(priors, _prior_or_constant(p_names.length_scale, m.length_scale))
     end
     
     push!(priors, "$(p_names.innovations_inducing) ~ MvNormal(zeros(T, $(m.n_inducing)), I)")
     
-    # Both :dtc and :fitc carry the diagonal noise term, so both need this innovation.
     if m.method === :dtc || m.method === :fitc
         push!(priors, "$(p_names.innovations_diagonal) ~ MvNormal(zeros(T, $(spec.hyper.n_latent)), I)")
     end
@@ -156,84 +131,22 @@ end
 """
     _fitc_lambda_diag(L_UU, K_XU, sigma)::Vector{Float64}
 
-Per-observation conditional variance of the **FITC** approximation
-(Titsias 2009; Hensman et al. 2013).
+Compute the per-observation conditional variance under the FITC approximation
+(Titsias, 2009; Hensman et al., 2013):
 
-With the inducing values whitened, \`A = K_UU^{-1/2} K_nU\`, and the training-point prior
-taken as \`K_nn = sigma^2 I\` (the convention used by this component), the FITC conditional
-covariance is
+    lambda_i = sigma^2 - diag(A * B^{-1} * A')
 
-\`\`\`
-Sigma = K_nn - A B^{-1} A',     B = I + A'A / sigma^2
-\`\`\`
-
-and the code models the field as \`mean_f + diag(lambda)^{1/2} * eps\`, so
-
-\`\`\`
-lambda_i = sigma^2 - diag(A B^{-1} A')
-\`\`\`
-
-**What this replaces.** The previous expression was
-
-\`\`\`
-lambda_i = sigma^2 - diag(A A')   ==   sigma^2 - diag(K_XU K_UU^{-1} K_XU')
-\`\`\`
-
-which is the **DTC / project-and-process** variance, not FITC. The two coincide only when
-\`B = I\`, i.e. when \`A'A\` is negligible. Because \`B^{-1} <= I\` and
-\`A B^{-1} A' <= A A'\`, and \`lambda\` **subtracts** that quantity,
-
-    lambda_fitc  >=  lambda_dtc
-
-so **FITC keeps the larger conditional variance and DTC is the more aggressive of the
-two.** (An earlier version of this note asserted the opposite inequality. The measurement
-disagreed with the note, and on investigation the note was what was wrong \u2014 a good
-reminder that a claimed invariant is worth re-deriving rather than trusting.)
-
-The distinguishing term is exactly the \`B^{-1}\`: DTC drops it by treating the observations
-as noiseless (\`K_nn = I\`), whereas FITC keeps \`A'A/sigma^2\`.
-
-Separately, the *original* implementation of this expression also contained a transposition
-bug (see below) that drove \`lambda\` to **0** in some configurations, so its output was not a
-reliable DTC variance either. Measured overstatement figures that were quoted before that was
-found are not meaningful and should be disregarded.
-
-**A pre-existing transposition bug, found while implementing this.** Both this and
-`_dtc_lambda_diag` previously whitened as `A = K_XU L^-1`, computed as `(L' \\ K_XU')'`. That
-is wrong: \`(LL')^-1 = L'^-1 L^-1\`, so the factor satisfying \`M M' = K_UU^-1\` is \`M = L'^-1\`,
-and the correct form is \`A = K_XU L'^-1\`, i.e. \`A' = L \\ K_XU'\` -- a solve against **\`L\`**, not
-\`L'\`. The wrong route inflated \`diag(AA')\` by a factor of ~46 on one fixture
-(0.0733 against a true 0.00159), which pushed \`lambda\` below zero and **clamped it to 0** --
-i.e. it silently reported zero conditional variance, the over-confident direction. It is now
-\`L \\ Matrix(K_XU')\`, verified against \`inv(K_UU)\` and a dense LU solve to 2e-16.
-
-Note this is still a *diagonal* approximation of \`Sigma\`, which no FITC implementation that
-keeps a diagonal noise term can avoid; what is corrected here is the variance, which is what
-was wrong. \`Sigma\` also carries a rank-\`M\` term that a diagonal form discards entirely.
-
-B is solved through its Cholesky factor rather than by forming \`inv\`, and \`lambda\` is
-clamped at 0 (numerically it can go marginally negative when the conditioning set already
-explains the point).
+where `A' = L_UU \\ K_XU'` (with `K_UU = L_UU * L_UU'`) and `B = I + (A' * A) / sigma^2`.
+The triangular solve against `L_UU` avoids forming `L_UU^{-1}` explicitly, and `B` is
+inverted via Cholesky factorization.
 """
 function _fitc_lambda_diag(L_UU::AbstractMatrix, K_XU::AbstractMatrix, sigma::Real)
     n, M = size(K_XU)
     size(L_UU, 1) == M || throw(DimensionMismatch(
         "L_UU is $(size(L_UU, 1))x$(size(L_UU, 2)) but K_XU has $M columns."))
     s2 = Float64(sigma)^2
-    # Work with W = K_UU^-1 K_Ux rather than the whitened A = K_XU L^-1, so that A'A and
-    # A B^-1 A' are obtained from Cholesky SOLVES. Forming L^-1 amplifies by 1/eigenvalue and
-    # M.noise puts the smallest eigenvalue near 1e-8, which drives the result negative and
-    # clamps lambda to 0. See `_dtc_lambda_diag`.
-    # `Matrix` on purpose: `cholesky(...).L` is a `LowerTriangular`, and `L_UU' \ X` on the
-    # adjointed triangular wrapper does not dispatch to a triangular solve (it returned a
-    # wrongly-shaped result rather than erroring usefully). Materialising first is cheap at
-    # these sizes and makes the solve unambiguous.
     Lm = Matrix(L_UU)
-    # A = K_XU L'^-1, so A' = L^-1 K_XU' -- the solve is against L, NOT L'.
-    # (LL')^-1 = L'^-1 L^-1, so writing A = K_XU L^-1 would need (L'L)^-1 and computes a
-    # different, ~46x larger quantity here. The original code used `(L' \\ K_XU')'`, so this
-    # was wrong before this change too.
-    W = Lm \ Matrix(K_XU')                       # M x n
+    W = Lm \ Matrix(K_XU')                       # M x n, satisfying W = L_UU^{-1} K_XU'
     B = Matrix{Float64}(I, M, M) + (W * W') ./ s2
     Binv_W = cholesky(Symmetric(B)) \ W
     correction = vec(sum(W .* Binv_W, dims=1))
@@ -243,31 +156,17 @@ end
 """
     _dtc_lambda_diag(L_UU, K_XU, sigma)::Vector{Float64}
 
-Per-observation conditional variance of the **DTC / project-and-process** approximation:
-\$\\Sigma = \\mathrm{diag}(K_{nn} - K_{nU}K_{UU}^{-1}K_{Un})\$.
+Compute the per-observation conditional variance under the Deterministic Training
+Conditional (DTC) approximation:
 
-This is what \`method = :fitc\` used to compute. It drops the \`B^{-1}\` factor that
-\`_fitc_lambda_diag\` keeps, which is exactly the difference between the two methods: DTC
-assumes the observations carry no independent noise, so its conditional variance is **larger**
-(an overstatement that grows with the number of inducing points).
+    lambda_i = sigma^2 - diag(K_XU * K_UU^{-1} * K_XU')
 
-DTC's diagonal \`Sigma\` is data-independent in the way that matters for prediction, so it
-defines a **proper prior** that remains valid at locations the model never saw. FITC's does
-not -- \`Sigma\` is tied to the training set. That is the reason to prefer DTC for
-out-of-sample work, and the reason both are offered rather than only one.
+Evaluated via the triangular solve `W = L_UU \\ K_XU'` so that
+`diag(K_XU * K_UU^{-1} * K_XU')` equals the column-wise squared Euclidean norm of `W`.
 """
 function _dtc_lambda_diag(L_UU::AbstractMatrix, K_XU::AbstractMatrix, sigma::Real)
     s2 = Float64(sigma)^2
-    # diag(K_XU K_UU^-1 K_XU') via a Cholesky SOLVE, not by forming K_UU^-1 or L^-1.
-    #
-    # The whitened form `A = K_XU / L_UU` looks equivalent but is catastrophically
-    # ill-conditioned here: `M.noise` puts K_UU's smallest eigenvalue at ~1e-8, so L^-1
-    # amplifies by ~1e4 and `diag(A A')` overshoots sigma^2 -- silently clamping lambda to 0
-    # for points the conditioning set does not actually explain. Measured directly: with
-    # n = 30, M = 12 and RQ/ls = 2.5, the whitened form gave mean lambda = 0.0 (fully
-    # clamped) where the solve gives a positive value.
-    W = Matrix(L_UU) \ Matrix(K_XU')                # M x n, == L^-1 K_Ux  (NOT L'^-1)
-    # diag(K_XU K_UU^-1 K_XU') = column-wise squared norm of W (W is M x n).
+    W = Matrix(L_UU) \ Matrix(K_XU')
     diag_AA = vec(sum(W .^ 2, dims=1))
     return max.(s2 .- diag_AA, 0.0)
 end
@@ -275,18 +174,10 @@ end
 """
     _sparse_gp_lambda_diag(method, L_UU, K_XU, sigma)::Vector{Float64}
 
-The conditional variance used by every sparse-GP method that carries a diagonal noise term,
-dispatched on `method`.
-
-Both the generated model body and `get_effects` route through this one function, so
-reconstruction cannot end up using a different variance than the model that produced the
-chain -- the same class of bug as the AR(1) spectral scale, where the model and its
-reconstruction carried separate copies of the same constant.
-
-- `:dtc`  \u2014 `diag(K_nn - K_nU K_UU^-1 K_Un)`; proper prior, valid at new locations.
-- `:fitc` \u2014 `sigma^2 - diag(A B^-1 A')` with `B = I + A'A/sigma^2`; conditionally exact
-  at the observed points, but \`Sigma\` is tied to the training set.
-- `:vfe`  \u2014 no diagonal term; the caller must not ask for lambda.
+Evaluate the per-observation conditional diagonal variance for sparse GP approximations:
+- `:dtc`: `diag(K_nn - K_nU * K_UU^{-1} * K_Un)`
+- `:fitc`: `sigma^2 - diag(A * B^{-1} * A')` with `B = I + A' * A / sigma^2`
+- `:vfe`: Throws an error as `:vfe` uses only the low-rank mean projection.
 """
 function _sparse_gp_lambda_diag(method::Symbol, L_UU::AbstractMatrix,
                                 K_XU::AbstractMatrix, sigma::Real)
@@ -326,10 +217,8 @@ function get_updates(
             K_UU_inv_u = L_UU' \\ $(p_names.innovations_inducing)
     """
 
-    # `:dtc` and `:fitc` share their structure exactly; only the conditional variance
-    # differs, and that is dispatched in `_sparse_gp_lambda_diag`. Writing them as one
-    # template is deliberate: the two used to be one method whose label was simply wrong, and
-    # keeping a single body removes any chance of the two drifting apart.
+    # `:dtc` and `:fitc` share the same functional form, dispatching the diagonal
+    # conditional variance through `_sparse_gp_lambda_diag`.
     diagonal_noise_code(m::FITC, key, common_code, p_names, eta_target) = """
         # --- $(m.method === :dtc ? "DTC" : "FITC") Sparse GP Component: $(key) ---
         $(common_code)
@@ -413,11 +302,7 @@ function get_effects(
         inducing_innovations_name = _find_parameter(p_names, string(p_names_k.innovations_inducing), k,
             is_multivariate_model)
 
-        # A hyperparameter absent from the chain is only a problem if it is also not a
-        # pinned constant. `_resolve_hyper_samples` returns chain samples when the parameter
-        # is present and the pinned constant when it is not, so the two cases need no
-        # separate branch. (Requiring BOTH to be pinned -- an earlier version -- made pinning
-        # only `sigma` fall through to a zero field, which is the same defect all over again.)
+        # Resolve chain samples or pinned constants for sigma and length_scale.
         sigma_samples = _resolve_hyper_samples(
             chain, p_names, p_names_k.sigma, m.sigma, k, is_multivariate_model,
             n_samples; as_matrix = true)
@@ -477,9 +362,6 @@ function get_effects(
                     diagonal_innovations_samples[i, :]
                 end
 
-                # Conditional variance, via the SAME dispatcher the model body uses.
-                # Writing the DTC expression out here a second time is exactly how the
-                # model and its reconstruction came to disagree on the AR(1) scale.
                 lambda_diag = _sparse_gp_lambda_diag(m.method, L_UU, K_XU, current_sigma)
 
                 effect_k_matrix[:, i] = mean_f .+ sqrt.(lambda_diag .+ noise) .* diagonal_innovations_i

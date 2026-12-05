@@ -22,13 +22,10 @@ intercept, a sum-to-zero constraint (\$\\sum_i \\phi_i = 0\$) is imposed on the
 latent field.
 
 # Computational Methods
-- `:statespace` (Default, AD-friendly): The most efficient method, constructing the RW1 process
-  via a cumulative sum of innovations.
-- `:spectral` (AD-friendly): An efficient method using spectral decomposition of the
-  precision matrix.
-- `:cholesky` (AD-friendly): A didactic alternative using dense Cholesky factorization.
-- `:cholesky_sparse` (Didactic, Not AD-friendly): A didactic method using sparse Cholesky
-  factorization, suitable for gradient-free samplers.
+- `:statespace` (Default, AD-friendly): Constructs the RW1 process via a cumulative sum of innovations.
+- `:spectral` (AD-friendly): Uses spectral decomposition of the precision matrix.
+- `:cholesky` (AD-friendly): Uses dense Cholesky factorization.
+- `:cholesky_sparse` (Didactic, Not AD-friendly): Uses sparse Cholesky factorization for gradient-free samplers.
 
 # Inputs
 - **Required**:
@@ -200,8 +197,7 @@ function get_updates(
         let
             hyper = spec_registry[:$(key)].hyper
             diag_D = $(p_names.sigma) ./ sqrt.(hyper.L .+ M.noise)
-            # Zero every null direction: the count depends on the spectrum, and a
-            # disconnected graph has more than one. See _zero_null_modes!.
+            # Deflate all zero-eigenvalue modes identified from the precision spectrum.
             _zero_null_modes!(diag_D, hyper.L)
             $(p_names.latent_field) = hyper.U * (diag_D .* $(p_names.innovations))
             $(eta_target) = $(eta_target) .+ view($(p_names.latent_field), M.t_idx)

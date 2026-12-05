@@ -1,10 +1,10 @@
 # ==============================================================================
-# TethysBayes Test Suite: Data Generator, Persistence (JLD2/DuckDB), Plots & Magnitude Validation
+# TethysBayes Test Suite: Data Generator, Persistence (JLD2/Tethys Lakehouse), Plots & Magnitude Validation
 # ==============================================================================
 using Dates
 using DataFrames
 using JLD2
-using DuckDB
+
 using Random
 using Distributions
 using DynamicPPL
@@ -51,12 +51,12 @@ if !HAS_PLOTTING
     end
 else
     @testset "Plotting Subsystem" begin
-    # 1. Theme generator
+    # Theme generator
     thm = TethysBayes.create_theme(fontsize=11)
     @test haskey(thm, :titlefontsize)
     @test thm.size == (900, 600)
 
-    # 2. Choropleth plotting
+    # Choropleth plotting
     polys = [
         [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         [(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)]
@@ -69,12 +69,12 @@ else
     p_choro2 = TethysBayes.choropleth(vals, polys)
     @test p_choro2 isa Plots.Plot
 
-    # 3. Timeseries with Credible Interval
+    # Timeseries with Credible Interval
     ts_p = TethysBayes.timeseries_ci(1:5, [1.0, 2.0, 3.0, 2.5, 2.0], [0.8, 1.7, 2.5, 2.0, 1.5],
         [1.2, 2.3, 3.5, 3.0, 2.5]; title="Trend")
     @test ts_p isa Plots.Plot
 
-    # 4. Spatial Graph Plot
+    # Spatial Graph Plot
     cents = [(0.5, 0.5), (1.5, 0.5)]
     g = Graphs.SimpleGraph(2)
     Graphs.add_edge!(g, 1, 2)
@@ -86,7 +86,7 @@ else
     sg_p2 = TethysBayes.spatial_graph_plot(au=au_mock)
     @test sg_p2 isa Plots.Plot
 
-    # 5. Render Paths & Occupancy
+    # Render Paths & Occupancy
     path_mock = [[(0.5, 0.5), (1.5, 0.5)]]
     p_paths = TethysBayes.render_paths!(deepcopy(sg_p), path_mock)
     @test p_paths isa Plots.Plot
@@ -94,13 +94,13 @@ else
     occ_p = TethysBayes.map_point_occupancy(polys, cents, 1, 1)
     @test occ_p isa Plots.Plot
 
-    # 6. Save Plot
+    # Save Plot
     tmp_file = scratch_path("test_TethysBayes_plot.png")
     saved_path = TethysBayes.save_plot(p_choro, tmp_file)
     @test isfile(saved_path)
     try; rm(saved_path; force=true); catch; end
 
-    # 7. Test Spatiotemporal Time Coordinates in TethysBayes_plots
+    # Test Spatiotemporal Time Coordinates in TethysBayes_plots
     df_st_mock = DataFrame(
         s_idx = repeat(1:56, inner=10),
         year = repeat(1:10, outer=56),
@@ -165,17 +165,17 @@ end
              0.2 0.0 0.5 0.3;
              0.0 0.2 0.2 0.6]
 
-    # 1. Leaflet Choropleth
+    # Leaflet Choropleth
     m_choro = TethysBayes.leaflet_choropleth(polys, hsi; title="Test HSI Choropleth")
     @test m_choro isa TethysBayes.LeafletMap
     @test occursin("<!DOCTYPE html>", m_choro.html_content)
     @test occursin("leaflet", m_choro.html_content)
 
-    # 2. Leaflet Spatial Graph
+    # Leaflet Spatial Graph
     m_graph = TethysBayes.leaflet_spatial_graph(au; title="Test Spatial Graph")
     @test m_graph isa TethysBayes.LeafletMap
 
-    # 3. Leaflet HSI, Diffusion, and Residence Time Maps
+    # Leaflet HSI, Diffusion, and Residence Time Maps
     m_hsi = TethysBayes.leaflet_hsi_map(hsi, au; title="HSI Leaflet")
     @test m_hsi isa TethysBayes.LeafletMap
 
@@ -185,17 +185,17 @@ end
     m_res = TethysBayes.leaflet_residence_time_map(Gamma, au; title="Residence Time Leaflet")
     @test m_res isa TethysBayes.LeafletMap
 
-    # 4. Leaflet Advection Arrows / Velocity Field
+    # Leaflet Advection Arrows / Velocity Field
     m_arr = TethysBayes.leaflet_advection_arrows(au; hsi=hsi, velocity=1.2, Gamma=Gamma, title="Advection Leaflet")
     @test m_arr isa TethysBayes.LeafletMap
 
-    # 5. Leaflet Spatiotemporal Time Slider Map
+    # Leaflet Spatiotemporal Time Slider Map
     st_dict = Dict(2020 => [0.1, 0.3, 0.5, 0.7], 2021 => [0.2, 0.4, 0.6, 0.8], 2022 => [0.3, 0.5, 0.7, 0.9])
     m_st = TethysBayes.leaflet_spacetime_map([2020, 2021, 2022], st_dict, au; title="Spatiotemporal Evolution")
     @test m_st isa TethysBayes.LeafletMap
     @test occursin("timeSlider", m_st.html_content)
 
-    # 6. HTML Persistence & save_plot / save_plots
+    # HTML Persistence & save_plot / save_plots
     tmp_html = scratch_path("test_leaflet_st.html")
     saved_html = TethysBayes.save_plot(m_st, tmp_html)
     @test isfile(saved_html)
@@ -217,7 +217,7 @@ end
     @test any(f -> endswith(f, "static_p.png"), saved_files)
     try; rm(tmp_saved_dir; recursive=true, force=true); catch; end
 
-    # 7. Test mode=:leaflet flag across standard API functions
+    # Test mode=:leaflet flag across standard API functions
     @test TethysBayes.plot_hsi_choropleth(hsi, au; mode=:leaflet) isa TethysBayes.LeafletMap
     @test TethysBayes.plot_diffusion_map(0.5, au; mode=:leaflet) isa TethysBayes.LeafletMap
     @test TethysBayes.plot_residence_time_map(Gamma, au; mode=:leaflet) isa TethysBayes.LeafletMap
@@ -227,8 +227,8 @@ end
     end # if HAS_PLOTTING
 end
 
-@testset "Model State & Results Persistence (JLD2 & DuckDB)" begin
-    # 1. Setup simple model & sampling
+@testset "Model State & Results Persistence (JLD2 & Tethys Lakehouse)" begin
+    # Setup simple model & sampling
     rng = MersenneTwister(123)
     df_test = DataFrame(
         y = rand(rng, 1:10, 25),
@@ -242,10 +242,10 @@ end
 
     temp_dir = scratch_dir()
     jld2_path = joinpath(temp_dir, "test_model.jld2")
-    duckdb_path = joinpath(temp_dir, "test_results.duckdb")
+    results_path = joinpath(temp_dir, "test_results")
     bundle_base = joinpath(temp_dir, "test_bundle")
 
-    # 2. Test JLD2 Model State Save & Load
+    # Test JLD2 Model State Save & Load
     saved_file = save_TethysBayes_model(jld2_path, m_test; chain=chn_test,
         metadata=Dict("test_run"=>"v1"))
     @test isfile(saved_file)
@@ -261,41 +261,47 @@ end
     chn_reloaded = sample(loaded_bundle.model, MH(), 10; progress=false)
     @test size(chn_reloaded, 1) == 10
 
-    # 3. Test Chain Appending & Extension
+    # Test Chain Appending & Extension
     chn_extended = append_posterior_samples(chn_test, chn_reloaded)
     @test size(chn_extended, 1) == size(chn_test, 1) + size(chn_reloaded, 1)
 
     chn_ext_sampled = extend_sampling(m_test, chn_test, 10; sampler=MH(), progress=false)
     @test size(chn_ext_sampled, 1) == size(chn_test, 1) + 10
 
-    # 4. Test DuckDB Results Save & Query
-    saved_db = save_TethysBayes_results(duckdb_path, res_test; model=m_test, chain=chn_test)
-    @test isfile(saved_db)
+    # Persist normalized result tables to the Tethys lakehouse
+    saved_results_path = save_TethysBayes_results(
+        results_path, res_test; model=m_test, chain=chn_test)
+    @test isdir(saved_results_path)
+    @test isfile(joinpath(saved_results_path, "metrics.parquet"))
+    @test !isdefined(TethysBayes, :query_duckdb)
+    @test !isdefined(TethysBayes, :compact_duckdb)
 
-    # SQL Queries via DuckDB
-    df_metrics = query_duckdb(duckdb_path, "SELECT * FROM metrics")
+    tables = list_TethysBayes_tables(results_path)
+    @test "metrics" in tables
+    @test "parameter_stats" in tables
+    @test "predictions" in tables
+    df_metrics = load_TethysBayes_table(results_path, "metrics")
     @test df_metrics isa DataFrame
     @test "metric" in names(df_metrics)
 
-    df_params = query_duckdb(duckdb_path, "SELECT * FROM parameter_stats")
+    df_params = load_TethysBayes_table(results_path, "parameter_stats")
     @test df_params isa DataFrame
 
-    df_preds = query_duckdb(duckdb_path, "SELECT * FROM predictions")
+    df_preds = load_TethysBayes_table(results_path, "predictions")
     @test df_preds isa DataFrame
     @test nrow(df_preds) == 25
 
-    # Reload DuckDB results
-    res_reloaded = load_TethysBayes_results(duckdb_path)
+    res_reloaded = load_TethysBayes_results(results_path)
     @test hasproperty(res_reloaded, :metrics)
     @test hasproperty(res_reloaded, :parameters)
     @test hasproperty(res_reloaded, :predictions)
     @test hasproperty(res_reloaded, :plots_data)
 
-    # 5. Test Unified Bundle Save & Load
+    # Test Unified Bundle Save & Load
     bundle_paths = save_TethysBayes_bundle(bundle_base, m_test, chn_test, res_test;
         metadata=Dict("experiment"=>"bundle_test"))
     @test isfile(bundle_paths.model_file)
-    @test isfile(bundle_paths.results_file)
+    @test isdir(bundle_paths.results_path)
 
     loaded_all = load_TethysBayes_bundle(bundle_base)
     @test loaded_all.model isa DynamicPPL.Model
@@ -303,13 +309,32 @@ end
     @test hasproperty(loaded_all.results, :metrics)
     @test loaded_all.metadata["experiment"] == "bundle_test"
 
-    # 6. Test Sequential Prior Extraction
+    # The save result tuple must resolve through its collection path for prior extraction.
+    prior_posterior = extract_prior_posterior(bundle_paths; n_prior = 4, seed = 4)
+    @test prior_posterior isa PriorPosteriorBundle
+
+    # Manifest cache validation checks the bundle's model.jld2 inside its collection.
+    bundle_traits = Dict{Symbol, Any}(:hash => "bundle-cache-test", :rows => 1)
+    update_manifest_entry!(bundle_paths.results_path;
+        tier_id = "bundle-cache-test",
+        tier_name = "Bundle cache test",
+        status = "COMPLETED",
+        update_frequency = "test",
+        traits = bundle_traits,
+        upstream_deps = String[],
+        bundle_path = bundle_paths.results_path,
+        table_name = "metrics"
+    )
+    @test is_tier_up_to_date(
+        bundle_paths.results_path, "bundle-cache-test", bundle_traits, String[])
+
+    # Test Sequential Prior Extraction
     extracted_priors = extract_posterior_priors(res_test)
     @test haskey(extracted_priors, :intercept)
     @test extracted_priors[:intercept] isa Normal
 
-    # 7. Test Multi-Model Ensembling & BMA
-    ens_db = joinpath(temp_dir, "ensemble.duckdb")
+    # Test Multi-Model Ensembling & BMA
+    ensemble_path = joinpath(temp_dir, "ensemble")
     m2_test = @tbm(likelihood(y, family=poisson) ~ intercept() + fixed(x), df_test,
         verbose=false)
     c2_test = sample(m2_test, MH(), 30; progress=false)
@@ -319,23 +344,20 @@ end
         :full => (model=m_test, chain=chn_test, results=res_test),
         :reduced => (model=m2_test, chain=c2_test, results=r2_test)
     )
-    df_registry = save_model_ensemble(ens_db, ensemble_dict)
+    df_registry = save_model_ensemble(ensemble_path, ensemble_dict)
     @test nrow(df_registry) == 2
     @test "bma_weight" in names(df_registry)
 
-    df_bma = bma_weighted_predictions(ens_db)
+    df_bma = bma_weighted_predictions(ensemble_path)
     @test nrow(df_bma) == 25
     @test "bma_pred_mean" in names(df_bma)
 
-    # 8. Test CSV Export
+    # Test CSV Export
     csv_path = joinpath(temp_dir, "predictions.csv")
-    export_results_to_csv(duckdb_path, "predictions", csv_path)
+    export_results_to_csv(results_path, "predictions", csv_path)
     @test isfile(csv_path)
 
-    # 9. Test DuckDB Compaction
-    compact_duckdb(duckdb_path)
-
-    # 10. Test GeoJSON Export
+    # Test GeoJSON Export
     au_dummy = (
         polygons = Vector{Tuple{Float64, Float64}}[
             [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)],
@@ -353,25 +375,12 @@ end
 end
 
 @testset "Prediction & Observation Magnitude and PPC Validation" begin
-    # 1. Intercept-Only Model Magnitude Check
+    # Intercept-Only Model Magnitude Check
     @testset "Intercept-Only Model Magnitude" begin
         n_obs = 60
         true_mu = 4.5
-        # Seeded, and drawn with enough samples that the statistic is actually powered.
-        #
-        # This testset used bare `randn`, an unseeded `sample`, and 150 draws. Under a
-        # correctly recovered intercept the denoised mean should land within ~0.15 of the
-        # data mean (posterior SD is 0.3/sqrt(60) = 0.039), but 150 MH draws leaves Monte
-        # Carlo error of the same order as the 0.5 threshold, so the test failed at
-        # 0.5024 / 0.5010. Measured across seeds, the gap scales as 1/sqrt(n) -- exactly
-        # what Monte Carlo error does and what a model bias does NOT:
-        #
-        #     draws   150   400  1000  3000
-        #     max gap 0.43  0.21  0.14  0.07
-        #
-        # So the assertion was sound and the test was underpowered. 2000 draws gives a ~5x
-        # margin under 0.5 while keeping the threshold that was already there; the fix is
-        # more draws, not a looser bound.
+        # Fixed seed and 2000 MH draws keep Monte Carlo error well below the 0.5 tolerance
+        # (posterior SD is 0.3 / sqrt(60) ≈ 0.039).
         y_sim = true_mu .+ randn(MersenneTwister(7), n_obs) .* 0.3
         df_intercept = DataFrame(y = y_sim)
 
@@ -392,7 +401,7 @@ end
         @test res_intercept.metrics.rmse < 1.0
     end
 
-    # 2. Complex Model (Fixed + Spatiotemporal) Magnitude and PPC Pearson Correlation Check
+    # Complex Model (Fixed + Spatiotemporal) Magnitude and PPC Pearson Correlation Check
     @testset "Complex Model Magnitude and PPC Pearson Correlation" begin
         p_data = TethysBayes.TethysBayes_data("scottish_lip")
         df_cplx = p_data.data
@@ -432,7 +441,7 @@ end
         @test res_cplx.metrics.r_pearson == r_val
     end
 
-    # 3. Poisson with Log Offsets Count-Scale Magnitude Check
+    # Poisson with Log Offsets Count-Scale Magnitude Check
     @testset "Poisson with Log Offsets Magnitude" begin
         p_data = TethysBayes.TethysBayes_data("scottish_lip")
         df_lip = p_data.data
@@ -450,7 +459,7 @@ end
         @test abs(median(preds_p) - median(df_lip.y_pois)) < 25.0
     end
 
-    # 4. Binomial with Trials Scale Check
+    # Binomial with Trials Scale Check
     @testset "Binomial with Trials Magnitude" begin
         n_obs = 50
         n_trials = 40
@@ -467,16 +476,14 @@ end
         @test all(v -> 0.0 <= v <= n_trials, preds_bin)
     end
 
-      # 5. LogNormal Natural Scale Check
-      @testset "LogNormal Natural Scale Magnitude" begin
-          # Seeded: this drew from the global RNG, so its result depended on how many
-          # draws earlier testsets happened to make.
-          Random.seed!(4242)
-          n_obs = 50
-          true_mu = 1.5
-          y_sim = exp.(true_mu .+ randn(n_obs) .* 0.2)
-          df_ln = DataFrame(y = y_sim)
-
+    # LogNormal Natural Scale Check
+    @testset "LogNormal Natural Scale Magnitude" begin
+        # Fixed seed isolates synthetic draws from preceding testsets.
+        Random.seed!(4242)
+        n_obs = 50
+        true_mu = 1.5
+        y_sim = exp.(true_mu .+ randn(n_obs) .* 0.2)
+        df_ln = DataFrame(y = y_sim)
 
         m_ln = @tbm(likelihood(y, family=lognormal) ~ 1, df_ln, verbose=false)
         chn_ln = sample(m_ln, MH(), 100, progress=false)
@@ -487,7 +494,7 @@ end
         @test minimum(preds_ln) > 0.0
     end
 
-    # 6. Smooth Model (P-Spline) Magnitude Check
+    # Smooth Model (P-Spline) Magnitude Check
     @testset "Smooth Model (P-Spline) Magnitude" begin
         p_data = TethysBayes.TethysBayes_data("scottish_lip")
         df_lip = p_data.data
@@ -516,11 +523,11 @@ end
             random(s_idx, model=bym2), df_s, W=W_s, verbose=false
         )
 
-        path = joinpath(scratch_dir(), "schema.TethysBayes")
+        path = joinpath(scratch_dir(), "schema.TethysBayes.jld2")
         TethysBayes.save_TethysBayes_model(path, m_s)
 
-        # A bundle records the layout version that wrote it, in both places a reader
-        # might look, and does not carry the old hardcoded package-version string.
+        # Bundles record the schema version at both top-level and metadata fields
+        # without carrying hardcoded package-version strings.
         JLD2.jldopen(path, "r") do f
             @test haskey(f, "schema_version")
             @test f["schema_version"] == TethysBayes.TethysBayes_SCHEMA_VERSION
@@ -529,12 +536,12 @@ end
             @test haskey(f["metadata"], "dropped_spec_registry_keys")
         end
 
-        # The recorded version survives a round trip, and the model is still usable.
+        # Schema version persists across serialization round trips.
         loaded = TethysBayes.load_TethysBayes_model(path)
         @test loaded.model isa DynamicPPL.Model
 
-        # A bundle from a future TethysBayes must be refused outright, not silently misread.
-        future = joinpath(scratch_dir(), "future.TethysBayes")
+        # Bundles with a future schema version must raise an error.
+        future = joinpath(scratch_dir(), "future.TethysBayes.jld2")
         TethysBayes.save_TethysBayes_model(future, m_s)
         JLD2.jldopen(future, "r+") do f
             delete!(f, "schema_version")
@@ -542,9 +549,8 @@ end
         end
         @test_throws ErrorException TethysBayes.load_TethysBayes_model(future)
 
-        # A bundle with no marker at all predates versioning: treat it as v1, not as
-        # a corrupt file, and say so.
-        legacy = joinpath(scratch_dir(), "legacy.TethysBayes")
+        # Unversioned legacy bundles default to schema v1 with a warning.
+        legacy = joinpath(scratch_dir(), "legacy.TethysBayes.jld2")
         TethysBayes.save_TethysBayes_model(legacy, m_s)
         JLD2.jldopen(legacy, "r+") do f
             delete!(f, "schema_version")

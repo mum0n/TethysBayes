@@ -1,68 +1,60 @@
 """
     AR2 <: ComponentModel
 
-A component model for a second-order autoregressive (AR2) process, fundamental for
-modeling time series data with serial correlation and pseudo-periodic behavior.
-
-# Version
-v1.0.0
+Second-order autoregressive (AR2) component model for discrete-time series with
+second-order serial dependence and damped oscillatory dynamics.
 
 # Mathematical Summary
-The AR2 process models the value of a latent field \$\\phi_t\$ at time \$t\$ as a linear
-combination of its values at the two previous time steps, plus an independent
+The AR2 process models a latent field \$\\phi_t\$ at time \$t\$ as a linear
+combination of its values at the two preceding time steps plus an independent
 innovation term \$\\epsilon_t\$:
-\$\\phi_t = \\rho_1 \\phi_{t-1} + \\rho_2 \\phi_{t-2} + \\epsilon_t\$, where \$\\epsilon_t
-  \\sim \\mathcal{N}(0, \\sigma^2)\$
+\$\\phi_t = \\rho_1 \\phi_{t-1} + \\rho_2 \\phi_{t-2} + \\epsilon_t\$, where \$\\epsilon_t \\sim \\mathcal{N}(0, \\sigma^2)\$.
 
-To ensure stationarity, the parameters \$(\\rho_1, \\rho_2)\$ must lie within a
-triangular region defined by:
-1. \$\\rho_1 + \\rho_2 < 1\$
-2. \$\\rho_2 - \\rho_1 < 1\$
-3. \$|\\rho_2| < 1\$
+Asymptotic stationarity requires \$(\\rho_1, \\rho_2)\$ to lie within the triangular
+domain:
+- \$\\rho_1 + \\rho_2 < 1\$
+- \$\\rho_2 - \\rho_1 < 1\$
+- \$|\\rho_2| < 1\$
 
-This implementation enforces this constraint by reparameterizing the model in terms
-of its partial autocorrelations (\$\\pi_1, \\pi_2\$), which are constrained to be in
-`(-1, 1)`. We sample unconstrained parameters `unconstrained_rho1` and
-`unconstrained_rho2` and transform them using `tanh`. The AR coefficients are then
-recovered via the stable transformation:
-\$\\rho_1 = \\pi_1 (1 - \\pi_2)\$
-\$\\rho_2 = \\pi_2\$
-
-This ensures that the sampled `rho_regime_1` and `rho_regime_2` always correspond to a stationary process,
-improving MCMC efficiency and stability.
+This constraint is enforced by parameterizing the process via its partial
+autocorrelations \$(\\pi_1, \\pi_2) \\in (-1, 1)^2\$, obtained by applying `tanh` to
+unconstrained parameters. The AR coefficients are recovered through the Barndorff-Nielsen
+and Schou (1973) bijection:
+- \$\\rho_1 = \\pi_1 (1 - \\pi_2)\$
+- \$\\rho_2 = \\pi_2\$
 
 # Computational Methods
-This component supports multiple numerical methods for temporal evolution,
-controlled by the `random()` call:
-1.  **:statespace** (Default, AD-friendly): Implemented using a numerically stable
-    state-space formulation. This is the recommended method for most applications.
-2.  **:centered** (Didactic, Not AD-friendly): Explicitly constructs the dense
-    Toeplitz covariance matrix and samples the latent field directly. This is a
-    didactic alternative that is less efficient for MCMC and not AD-compatible.
+Controlled by the `method` parameter in the `random()` call:
+- `:statespace` (default): Sequential state-space recursion initialized from the exact
+  stationary \$2 \\times 2\$ marginal covariance.
+- `:centered`: Direct sampling from the dense Toeplitz autocovariance matrix.
+- `:marginalized`: Analytical integration of the latent AR(2) field.
 
 # Inputs
 - **Required**:
   - A temporal index variable (e.g., `year`) passed to `random()`.
 - **Optional (in `random()` call)**:
-  - `rho_regime_1_unconstrained`: A `Distribution` for the first unconstrained partial
+  - `rho_regime_1_unconstrained`: `Distribution` prior for the first unconstrained partial
     autocorrelation coefficient. Default: `Normal(0, 1.5)`.
-  - `rho_regime_2_unconstrained`: A `Distribution` for the second unconstrained partial
+  - `rho_regime_2_unconstrained`: `Distribution` prior for the second unconstrained partial
     autocorrelation coefficient. Default: `Normal(0, 1.5)`.
-  - `sigma`: A `Distribution` for the prior on the innovations' standard deviation.
+  - `sigma`: `Distribution` prior for the innovation standard deviation.
     Default: `Exponential(1.0)`.
-  - `method`: A `Symbol` specifying the computational method (`:statespace` or
-    `:centered`). Default: `:statespace`.
+  - `method`: `Symbol` specifying the computational method (`:statespace`, `:centered`,
+    or `:marginalized`). Default: `:statespace`.
 
 # Outputs (Parameter Names)
-- `rho1_unconstrained_<key>`: The first unconstrained parameter sampled by Turing.
-- `rho2_unconstrained_<key>`: The second unconstrained parameter sampled by Turing.
-- `rho1_<key>`: The first transformed AR coefficient.
-- `rho2_<key>`: The second transformed AR coefficient.
-- `sigma_<key>`: The standard deviation of the AR2 innovations.
+- `rho1_unconstrained_<key>`: First unconstrained partial autocorrelation parameter.
+- `rho2_unconstrained_<key>`: Second unconstrained partial autocorrelation parameter.
+- `rho1_<key>`: First AR coefficient \$\\rho_1\$.
+- `rho2_<key>`: Second AR coefficient \$\\rho_2\$.
+- `sigma_<key>`: Standard deviation of the AR2 innovations.
 - `innovations_<key>`: Standard normal innovations driving the process.
 - `latent_field_<key>`: Reconstructed temporal latent field.
 
 # Key References
+- Barndorff-Nielsen, O., & Schou, G. (1973). On the parametrization of autoregressive
+  models by partial autocorrelations. *Journal of Multivariate Analysis*, 3(4), 408-419.
 - Hamilton, J. D. (1994). *Time Series Analysis*. Princeton University Press.
 """
 struct AR2 <: ComponentModel
@@ -116,7 +108,7 @@ function get_priors(
                           "$(_distribution_to_string(m.rho_regime_2_unconstrained))")
     end
 
-    # For the :statespace method, we define priors on the innovations (innovations).
+    # For the :statespace method, priors are placed on the standard normal innovations.
     if m.method == :statespace
         push!(priors_acc, "$(p_names.innovations) ~ MvNormal(zeros(T, $(n_latent)), I)")
     end
@@ -335,8 +327,10 @@ function ar2_statespace(
 
     # Ensure the small 2x2 covariance matrix is created on the CPU
     cov_12 = Matrix{T_num}(undef, 2, 2)
-    cov_12[1,1] = gamma_0; cov_12[2,2] = gamma_0;
-    cov_12[1,2] = gamma_1; cov_12[2,1] = gamma_1;
+    cov_12[1, 1] = gamma_0
+    cov_12[2, 2] = gamma_0
+    cov_12[1, 2] = gamma_1
+    cov_12[2, 1] = gamma_1
     
     L_12 = cholesky(Symmetric(cov_12 + T_num(noise) * I)).L
 

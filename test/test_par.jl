@@ -7,7 +7,7 @@ if !@isdefined(TethysBayes_Likelihood)
 end
 
 @testset "Population Attributable Risk (PAR/PAF) Engine" begin
-    # 1. Test Levin formula
+    # Test Levin formula
     chain_mock = DataFrame(smoking = fill(log(2.0), 100))  # beta = log(2.0) -> RR = 2.0
     res_levin = par_from_posterior(
         chain_mock, "smoking";
@@ -19,7 +19,7 @@ end
     @test isapprox(res_levin.paf_mean, expected_levin; atol=1e-6)
     @test isapprox(res_levin.rr_mean, 2.0; atol=1e-6)
 
-    # 2. Test Miettinen formula
+    # Test Miettinen formula
     res_miettinen = par_from_posterior(
         chain_mock, "smoking";
         family = "poisson",
@@ -29,7 +29,7 @@ end
     expected_miettinen = 0.4 * (2.0 - 1.0) / 2.0
     @test isapprox(res_miettinen.paf_mean, expected_miettinen; atol=1e-6)
 
-    # 3. Test Binomial exact RR conversion with baseline risk
+    # Test Binomial exact RR conversion with baseline risk
     res_binom = par_from_posterior(
         chain_mock, "smoking";
         family = "binomial",
@@ -39,7 +39,7 @@ end
     expected_rr_binom = 0.3333333333333333 / 0.2
     @test isapprox(res_binom.rr_mean, expected_rr_binom; atol=1e-5)
 
-    # 4. Test Prevented Fraction for protective exposure
+    # Test Prevented Fraction for protective exposure
     chain_mock_prot = DataFrame(diet = fill(log(0.5), 100))  # beta = log(0.5) -> RR = 0.5
     res_prot = par_from_posterior(
         chain_mock_prot, "diet";
@@ -50,7 +50,7 @@ end
     @test isapprox(res_prot.prevented_fraction_mean, expected_pf; atol=1e-5)
     @test res_prot.paf_mean < 0.0
 
-    # 5. Test Continuous exposure validation and threshold dichotomization
+    # Test Continuous exposure validation and threshold dichotomization
     chain_mock[!, :pollution] = fill(log(1.5), 100)
     df_cont = DataFrame(
         pollution = [12.0, 15.0, 22.0, 28.0, 35.0],
@@ -76,7 +76,7 @@ end
     @test isapprox(res_cont.exposure_prevalence, 0.6; atol=1e-6)
     @test res_cont.attributable_cases !== nothing
 
-    # 6. Test summarize_par_effects and export_par_to_table
+    # Test summarize_par_effects and export_par_to_table
     chain_multi = DataFrame(
         smoking = fill(log(1.8), 50),
         pollution = fill(log(1.5), 50)
@@ -93,15 +93,14 @@ end
     @test hasproperty(tbl, :paf_mean)
     @test hasproperty(tbl, :method)
 
-    # 7. Test single result export_par_to_table
+    # Test single result export_par_to_table
       tbl_single = export_par_to_table(res_levin)
       @test nrow(tbl_single) == 1
   end
 
   @testset "L3: par_* is the absolute rate difference, not the PAF fraction" begin
       using Random
-      # `par_*` used to be a bare alias of `paf_*`, i.e. a dimensionless fraction, which
-      # contradicts the module's own definition `PAR = I_pop - I_0 = PAF x I_pop`.
+      # Verify PAR = I_pop - I_0 = PAF * I_pop is distinct from the dimensionless PAF.
       Random.seed!(42)
       n = 400
       # Poisson log-link: log(RR) = beta, so RR = exp(beta) > 1.
@@ -135,10 +134,7 @@ end
   end
 
       @testset "excess_cases needs a real observed total" begin
-          # `excess_cases = PAF * total_observed`. The old code fell back to
-          # `y_total = 1.0` when the outcome column was absent, which made
-          # `excess_cases_mean` numerically IDENTICAL to `paf_mean` -- a dimensionless
-          # fraction reported under a name that says "cases".
+          # Verify excess_cases = PAF * total_observed requires an observed outcome column.
           n = 200
           dfe = DataFrame(
               exposed = repeat([0.0, 1.0], inner = n ÷ 2),
@@ -177,16 +173,13 @@ end
       beta, eta0, sigma = 0.4, -0.7, 0.9
       s2 = sigma^2
 
-      # 1. The Gauss-Hermite table must integrate the weight's moments exactly. These
-      #    are the exact values of int x^{2k} exp(-x^2) dx for k = 0,1,2,3, so a wrong
-      #    table (wrong convention, e.g. probabilists' instead of physicists') fails here.
+      # Gauss-Hermite quadrature moments: int x^{2k} exp(-x^2) dx for k = 0,1,2,3.
       @test isapprox(sum(TethysBayes._GH_WEIGHTS), sqrt(pi); rtol=1e-12)
       @test isapprox(sum(TethysBayes._GH_WEIGHTS .* TethysBayes._GH_NODES.^2), sqrt(pi)/2; rtol=1e-12)
       @test isapprox(sum(TethysBayes._GH_WEIGHTS .* TethysBayes._GH_NODES.^4), 3sqrt(pi)/4; rtol=1e-12)
       @test isapprox(sum(TethysBayes._GH_WEIGHTS .* TethysBayes._GH_NODES.^6), 15sqrt(pi)/8; rtol=1e-12)
 
-      # 2. Quadrature must agree with brute-force Monte Carlo over a SHARED field.
-      #    Sharing is the case the conditional value gets wrong.
+      # Quadrature agreement with Monte Carlo over a shared random field.
       Random.seed!(99)
       us = randn(MersenneTwister(99), 2_000_000) .* sigma
       mc_p0 = mean(_logistic.(eta0 .+ us))
@@ -196,33 +189,27 @@ end
       marg_rr = TethysBayes._marginal_logit_rr(beta, eta0, s2)
       cond_rr = _logistic(eta0 + beta) / _logistic(eta0)
       @test isapprox(marg_rr, mc_rr; rtol=3e-3)
-      # The conditional value must be measurably wrong, otherwise this test proves nothing.
       @test !isapprox(cond_rr, mc_rr; rtol=2e-2)
-      @test cond_rr > mc_rr   # overstated, not understated
+      @test cond_rr > mc_rr
 
-      # 3. sigma -> 0 must recover the conditional value EXACTLY, so the correction is a
-      #    strict generalisation and cannot perturb a random-effect-free model.
+      # Limit sigma -> 0 recovers the conditional value.
       @test isapprox(TethysBayes._marginal_logit_rr(beta, eta0, 0.0), cond_rr; rtol=1e-12)
       @test isapprox(TethysBayes._logistic_normal_mean(eta0, 0.0), _logistic(eta0); rtol=1e-12)
 
-      # 4. Log link: closed form exp(eta0 + s2/2), and the population mean is exactly
-      #    exp(s2/2) times the reference individual -- a RATIO, not a one-sided percentage.
+      # Log link closed form exp(eta0 + s2/2).
       pop = TethysBayes._population_baseline_risk([eta0], "poisson", [s2])[1]
       @test isapprox(pop, exp(eta0 + s2/2); rtol=1e-12)
       @test isapprox(pop / exp(eta0), exp(s2/2); rtol=1e-12)
       @test isapprox(pop, mean(exp.(eta0 .+ us)); rtol=3e-3)
-      @test isapprox(exp(s2/2), 1.4993; rtol=1e-3)   # 50% higher, or 33% lower
+      @test isapprox(exp(s2/2), 1.4993; rtol=1e-3)
 
-      # 5. `nothing` variance must NOT be treated as zero variance. This is the
-      #    unavailable-vs-absent distinction; conflating them would silently apply a
-      #    zero correction to a model whose field was never identified.
+      # Missing variance returns nothing rather than zero variance.
       @test isnothing(TethysBayes._population_baseline_risk([eta0], "poisson", nothing))
       @test isnothing(TethysBayes._population_baseline_risk([eta0], "poisson", Float64[]))
       @test isnothing(TethysBayes._population_baseline_risk([eta0], "poisson", [NaN]))
       @test isnothing(TethysBayes._random_effect_variance(DataFrame(x=fill(1.0, 3))))
 
-      # 6. `y_sigma` is observation noise and must be EXCLUDED from the field variance;
-      #    folding it in would double-count residual variation.
+      # Observation noise y_sigma is excluded from random-effect field variance.
       n = 200
       ch_noise = Dict(
           :intercept => reshape(fill(eta0, n), 1, n),
@@ -237,7 +224,7 @@ end
       )
       @test isnothing(TethysBayes._random_effect_variance(ch_no_field))
 
-      # 7. End-to-end: default is unchanged, population_average=true marginalizes.
+      # End-to-end comparison between conditional default and population_average=true.
       ch = Dict(
           :intercept => reshape(fill(eta0, n), 1, n),
           :beta_exposure => reshape(fill(beta, n), 1, n),
@@ -249,25 +236,21 @@ end
       r_pop = par_from_posterior(ch, "exposure"; family="binomial", exposure_var="exposed",
                                  exposure_prevalence=0.5, data=df, population_average=true)
 
-      # Default must be untouched: this is the guarantee that existing reported numbers
-      # do not change without an explicit opt-in.
       @test isapprox(r_cond.baseline_risk, _logistic(eta0); rtol=1e-9)
       @test isapprox(r_cond.rr_mean, cond_rr; rtol=1e-9)
 
       @test isapprox(r_pop.baseline_risk, TethysBayes._logistic_normal_mean(eta0, sigma); rtol=1e-9)
       @test isapprox(r_pop.rr_mean, marg_rr; rtol=1e-9)
-      @test r_pop.baseline_risk > r_cond.baseline_risk     # baseline goes up
-      @test r_pop.rr_mean < r_cond.rr_mean                 # RR goes down
+      @test r_pop.baseline_risk > r_cond.baseline_risk
+      @test r_pop.rr_mean < r_cond.rr_mean
 
-      # 8. PAR must remain consistent with the identity PAR = I_0 * PAF/(1-PAF) under BOTH
-      #    paths, including the new one, or the marginalization has broken the invariant.
+      # PAR satisfies PAR = I_0 * PAF / (1 - PAF) under both paths.
       for r in (r_cond, r_pop)
           I0 = r.baseline_risk
           @test isapprox(r.par_mean, I0 * r.paf_mean / (1 - r.paf_mean); rtol=1e-6)
       end
 
-      # 9. With no field in the chain, population_average=true must fall back to the
-      #    conditional value rather than erroring or applying a zero-variance correction.
+      # Fallback to conditional value when no random field is present in the chain.
       r_fallback = par_from_posterior(ch_no_field, "beta_exposure"; family="binomial",
                                       baseline_risk=0.2, exposure_prevalence=0.5,
                                       population_average=true)

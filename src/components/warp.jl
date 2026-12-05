@@ -144,11 +144,6 @@ function get_priors(m::Warp, spec::NamedTuple, arch::String, outcome_idx, M)::St
     rff_offsets_main_name = Symbol("$(p_names.rff_offsets)_main")
     
     key = spec.key
-    # `spec_registry` is a name that exists only inside the generated model body, where the
-    # model receives it as an argument. Referencing it from `get_priors`/`get_updates` --
-    # which run in `TethysBayes`'s own scope -- raised
-    # `UndefVarError: spec_registry not defined in TethysBayes`, so `warp` could not be built at
-    # all. The value lives on `spec` directly.
     in_dims = spec.hyper.in_dims
     n_features = m.n_features
 
@@ -229,11 +224,6 @@ function get_updates(m::Warp, spec::NamedTuple, arch::String, outcome_idx, M)::S
     rff_offsets_main_name = Symbol("$(p_names.rff_offsets)_main")
 
     key = spec.key
-    # `spec_registry` is a name that exists only inside the generated model body, where the
-    # model receives it as an argument. Referencing it from `get_priors`/`get_updates` --
-    # which run in `TethysBayes`'s own scope -- raised
-    # `UndefVarError: spec_registry not defined in TethysBayes`, so `warp` could not be built at
-    # all. The value lives on `spec` directly.
     in_dims = spec.hyper.in_dims
     n_features = m.n_features
 
@@ -247,14 +237,14 @@ function get_updates(m::Warp, spec::NamedTuple, arch::String, outcome_idx, M)::S
         local hyper = spec_registry[:$(spec.key)].hyper
         local coords = hyper.coords
         
-        # 1. Construct and apply the warping function
+        # Construct and apply the warping function
         local W_warp_matrix = reshape($(rff_weights_warp_name), $(in_dims), $(n_features))
         local Phi_warp = sqrt(2.0 / $(n_features)) .* cos.((coords * W_warp_matrix) .+
           $(rff_offsets_warp_name)')
         local warping_effect = Phi_warp * $(beta_warp_name)
         local coords_warped = coords .+ warping_effect
 
-        # 2. Construct the main GP on the warped coordinates
+        # Construct the main GP on the warped coordinates
         $(length_scale_scaling_code)
         local Phi_main = sqrt(2.0 / $(n_features)) .* cos.((coords_warped * W_main_matrix)
           .+ $(rff_offsets_main_name)')
@@ -265,7 +255,7 @@ function get_updates(m::Warp, spec::NamedTuple, arch::String, outcome_idx, M)::S
         let
             $(common_code)
             
-            # 3. Scale coefficients and compute final effect
+            # Scale coefficients and compute final effect
             local scaled_beta_main = $(p_names.innovations) .* $(p_names.sigma)
             $(p_names.latent_field) = Phi_main * scaled_beta_main
             
@@ -278,7 +268,7 @@ function get_updates(m::Warp, spec::NamedTuple, arch::String, outcome_idx, M)::S
         let
             $(common_code)
             
-            # 3. Sample coefficients directly and compute final effect
+            # Sample coefficients directly and compute final effect
             $(eta_target) = $(eta_target) .+ Phi_main * $(p_names.latent_field)
         end
     """
@@ -349,7 +339,7 @@ function get_effects(
 
         # --- Sample-wise Reconstruction on the CPU ---
         for i in 1:n_samples
-            # 1. Construct and apply the warping function on the CPU
+            # Construct and apply the warping function on the CPU
             W_warp_i_cpu = reshape(W_warp_samples_cpu[i, :], in_dims, n_features)
             b_warp_i_cpu = b_warp_samples_cpu[i, :]
             beta_warp_i_cpu = beta_warp_samples_cpu[i, :]
@@ -358,7 +348,7 @@ function get_effects(
             warping_effect_i_cpu = Phi_warp_i_cpu * beta_warp_i_cpu
             coords_warped_i_cpu = coords_full .+ warping_effect_i_cpu
 
-            # 2. Construct the main GP on the warped coordinates on the CPU
+            # Construct the main GP on the warped coordinates on the CPU
             ls_i_cpu = length_scale_dim > 1 ? ls_samples_cpu[i, :] : ls_samples_cpu[i, 1]
             W_main_i_unscaled_cpu = reshape(W_main_samples_cpu[i, :], in_dims, n_features)
             W_main_i_cpu = W_main_i_unscaled_cpu ./ (ls_i_cpu isa AbstractVector ? ls_i_cpu' : ls_i_cpu)
@@ -366,7 +356,7 @@ function get_effects(
             b_main_i_cpu = b_main_samples_cpu[i, :]
             Phi_main_i_cpu = sqrt(2.0 / n_features) .* cos.((coords_warped_i_cpu * W_main_i_cpu) .+ b_main_i_cpu')
             
-            # 3. Scale coefficients and compute final effect on the CPU
+            # Scale coefficients and compute final effect on the CPU
             local beta_main_i_cpu
             if m.method == :noncentered
                 innovations_name = string(p_names_k.innovations)

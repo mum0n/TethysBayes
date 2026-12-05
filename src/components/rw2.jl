@@ -23,13 +23,10 @@ intercept and linear trend, two sum-to-zero constraints are imposed on the laten
 field.
 
 # Computational Methods
-- `:statespace` (Default, AD-friendly): The most efficient method, constructing the RW2 process
-  via a state-space recurrence relation.
-- `:spectral` (AD-friendly): An efficient method using spectral decomposition of the
-  precision matrix.
-- `:cholesky` (AD-friendly): A didactic alternative using dense Cholesky factorization.
-- `:cholesky_sparse` (Didactic, Not AD-friendly): A didactic method using sparse Cholesky
-  factorization, suitable for gradient-free samplers.
+- `:statespace` (Default, AD-friendly): Constructs the RW2 process via a state-space recurrence relation.
+- `:spectral` (AD-friendly): Uses spectral decomposition of the precision matrix.
+- `:cholesky` (AD-friendly): Uses dense Cholesky factorization.
+- `:cholesky_sparse` (Didactic, Not AD-friendly): Uses sparse Cholesky factorization for gradient-free samplers.
 
 # Inputs
 - **Required**:
@@ -224,8 +221,7 @@ function get_updates(
         let
             inner_hyper = $(inner_hyper_access)
             diag_D = $(p_names.sigma) ./ sqrt.(inner_hyper.L .+ M.noise)
-            # Zero every null direction: the count depends on the spectrum, and a
-            # disconnected graph has more than one. See _zero_null_modes!.
+            # Deflate all zero-eigenvalue modes identified from the precision spectrum.
             _zero_null_modes!(diag_D, inner_hyper.L)
             $(p_names.latent_field) = inner_hyper.U * (diag_D .* $(p_names.innovations))
             $(eta_target) = $(eta_target) .+ view($(p_names.latent_field), M.t_idx)

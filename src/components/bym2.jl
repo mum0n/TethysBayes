@@ -1,52 +1,47 @@
 """
     BYM2 <: ComponentModel
 
-The Besag-York-Mollié 2 (BYM2) model, which provides an intuitive and well-identified
-parameterization for spatial effects by separating them into a structured (ICAR)
-and an unstructured (IID) component.
-
-# Version
-v1.0.0
+Besag-York-Mollié 2 (BYM2) spatial component model, decomposing areal random effects
+into a scaled structured (ICAR) component and an unstructured (IID) component.
 
 # Mathematical Summary
-The BYM2 model decomposes a spatial random effect \$\\boldsymbol{\\phi}\$ into two parts:
-a spatially structured component \$\\boldsymbol{\\theta}\$ and an unstructured (IID)
-  component \$\\boldsymbol{\\epsilon}\$:
+The BYM2 model decomposes a spatial random effect \$\\boldsymbol{\\phi}\$ into a
+spatially structured component \$\\boldsymbol{\\theta}_{\\text{scaled}}\$ and an
+unstructured component \$\\boldsymbol{\\epsilon}\$:
 
-\$\\boldsymbol{\\phi} = \\sigma \\left( \\sqrt{\\rho} \\boldsymbol{\\theta}_{scaled} +
-  \\sqrt{1 - \\rho} \\boldsymbol{\\epsilon} \\right)\$
+\$\\boldsymbol{\\phi} = \\sigma \\left( \\sqrt{\\rho} \\, \\boldsymbol{\\theta}_{\\text{scaled}} + \\sqrt{1 - \\rho} \\, \\boldsymbol{\\epsilon} \\right)\$
 
 where:
-- \$\\boldsymbol{\\theta}_{scaled}\$ is a scaled intrinsic CAR (ICAR) process with unit variance.
-- \$\\rho \\in [0, 1]\$ is a mixing parameter controlling the proportion of variance
-  attributed to the structured spatial effect. It is parameterized on an unconstrained scale
-  via `rho_unconstrained`.
-- \$\\sigma > 0\$ is the overall marginal standard deviation of the total spatial effect.
+- \$\\boldsymbol{\\theta}_{\\text{scaled}}\$ is an intrinsic CAR (ICAR) process scaled so that
+  the geometric mean of its marginal variances equals unity.
+- \$\\rho \\in [0, 1]\$ is the proportion of marginal variance attributed to the
+  structured spatial effect, parameterized on the logit scale via `rho_unconstrained`.
+- \$\\sigma > 0\$ is the marginal standard deviation of the combined spatial effect.
 
 # Computational Methods
-- `:spectral` (Default, AD-friendly): An efficient, AD-safe method using spectral
-  decomposition of the ICAR precision matrix.
-- `:cholesky` (AD-friendly): A didactic alternative using dense Cholesky factorization.
-- `:cholesky_sparse` (Didactic, Not AD-friendly): A non-AD-safe didactic method using sparse
-  Cholesky factorization.
+- `:spectral` (default): Spectral decomposition of the scaled ICAR precision matrix.
+- `:cholesky`: Dense Cholesky factorization of the regularized ICAR precision matrix.
+- `:cholesky_sparse`: Sparse Cholesky factorization of the regularized ICAR precision matrix.
+- `:marginalized`: Analytical marginalization of the combined spatial effect in the
+  spectral basis.
 
 # Inputs
 - **Required**:
   - A spatial index variable (e.g., `region`) passed to `random()`.
   - An adjacency matrix `W` passed as a keyword argument to `@tbm`.
 - **Optional (in `random()` call)**:
-  - `rho_unconstrained`: `UnivariateDistribution`, prior for the unconstrained mixing
+  - `rho_unconstrained`: `UnivariateDistribution`, prior for the logit-scale mixing
     parameter. Default: `Normal(0, 0.5)`.
   - `sigma`: `UnivariateDistribution`, prior for the marginal standard deviation. Default:
     `Exponential(1.0)`.
-  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`, `:cholesky_sparse`).
-    Default: `:spectral`.
+  - `method`: `Symbol`, computational method (`:spectral`, `:cholesky`,
+    `:cholesky_sparse`, `:marginalized`). Default: `:spectral`.
 
 # Outputs (Parameter Names)
-- `rho_unconstrained_<key>`: The unconstrained mixing parameter.
-- `sigma_<key>`: The marginal standard deviation.
-- `innovations_<key>`: Standard normal innovations for the spatial field.
-- `latent_field_<key>`: Reconstructed structured spatial effect.
+- `rho_unconstrained_<key>`: Unconstrained logit mixing parameter.
+- `sigma_<key>`: Marginal standard deviation.
+- `innovations_<key>`: Standard normal innovations for the unstructured field.
+- `latent_field_<key>`: Standard normal innovations for the structured spatial field.
 
 # Key References
 - Riebler, A., Sørbye, S. H., Simpson, D., & Rue, H. (2016). *An intuitive joint prior for
@@ -312,7 +307,9 @@ function get_updates(
         return cholesky_sparse_code
     elseif m.method == :marginalized
         return marginalized_code
-    else; error("Unsupported method '$(m.method)' for BYM2 component. Use :spectral, :cholesky, :cholesky_sparse, or :marginalized."); end
+    else
+        error("Unsupported method '$(m.method)' for BYM2 component. Use :spectral, :cholesky, :cholesky_sparse, or :marginalized.")
+    end
 end
 
 """
