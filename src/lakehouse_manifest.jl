@@ -193,6 +193,11 @@ for each tier specification in `tiers_spec` against the lakehouse manifest.
 # Outputs
 - `DataFrame`: Summary table with columns `tier_id`, `tier_name`, `update_frequency`, `status`, `last_run`, `data_rows`, and `recommendation`.
 """
+function check_pipeline_status(
+    lakehouse_path::AbstractString,
+    tiers_spec::Vector{<:NamedTuple};
+    verbose::Bool = true,
+)::DataFrame
     init_pipeline_manifest!(lakehouse_path)
     records = DataFrame(
         tier_id = String[],

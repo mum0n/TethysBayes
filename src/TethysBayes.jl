@@ -85,6 +85,8 @@ module TethysBayes
         map_point_to_units,
         lonlat_to_xy_km,
         xy_km_to_lonlat,
+        reshard_spatial_field,
+        summarize_sample_matrix,
         libgeos_lattice_adjacency_matrix,
         get_polygon_area,
         get_coords_from_geom,
