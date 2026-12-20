@@ -4857,11 +4857,13 @@ The function maps a quantile constraint `(U, α)` to the hyperparameter `λ` of 
   - Constraint: \$P(\\text{param} > U) = \\alpha\$
   - Derivation: \$e^{-\\lambda U} = \\alpha \\implies \\lambda = -\\log(\\alpha) / U\$
 - **For `rho` (correlation parameter on [0, 1])**:
-  - The prior is placed on a transformed parameter \$\\theta = -\\log(1-\\rho) \\sim
-    \\text{Exponential}(\\lambda)\$.
+  - The returned `Exponential(λ)` is placed on the unconstrained `logit(ρ)`
+    scale (`ρ = logistic(θ)`), not directly on ρ.
   - Constraint: \$P(\\rho > U) = \\alpha\$
-  - Derivation: \$P(\\theta > -\\log(1-U)) = e^{-\\lambda(-\\log(1-U))} = (1-U)^{\\lambda} =
-    \\alpha \\implies \\lambda = \\log(\\alpha) / \\log(1-U)\$
+  - Calibration: \$\\lambda = \\log(\\alpha) / \\log(1-U)\$, the PC value for the
+    distance \$d = -\\log(1-\\rho) \\sim \\text{Exponential}(\\lambda)\$. Because the
+    prior acts on \$\\operatorname{logit}(\\rho)\$ rather than on \$d\$, the tail
+    probability \$P(\\rho > U) = \\alpha\$ is approximate.
 - **For `length_scale`**:
   - The prior is placed on the inverse \$\\theta = 1/\\ell \\sim \\text{Exponential}(\\lambda)\$.
   - Constraint: \$P(\\ell < U) = \\alpha\$

@@ -74,9 +74,8 @@ m = @tbm(formula, data; W=nothing, au=nothing, verbose=false, kwargs...)
 | `verbose` | `Bool` | `false` | When `true`, prints generated Turing model code, compilation metadata, and prior predictive check summaries. |
 | `prior_scheme` | `Symbol` | `:pcpriors` | Global prior default scheme: `:pcpriors` (Penalized Complexity), `:informative`, `:uninformative`. |
 | `priors` | `Dict{Symbol, Any}` | `Dict()` | Explicit prior overrides mapped by parameter name or component key. |
-| `init_params` | `Dict{Symbol, Any}` | `nothing` | Initial parameter values for MCMC chains or optimization routines. |
 | `sampler_choice` | `Symbol` | `:auto` | Default sampler selection: `:auto` (invokes `get_optimal_sampler`), `:nuts`, `:hmc`, `:mh`, `:slice`, `:variational`. |
-| `adtype` | `ADTypes.AbstractADType` | `AutoForwardDiff()` | Automatic differentiation backend passed to Turing (`AutoForwardDiff()`, `AutoReverseDiff()`, `AutoZygote()`). |
+| `adtype` | `ADTypes.AbstractADType` | `AutoForwardDiff()` | Automatic differentiation backend passed to Turing (`AutoForwardDiff()`, `AutoReverseDiff()`, `AutoEnzyme()` when the backend is loaded). |
 
 ---
 

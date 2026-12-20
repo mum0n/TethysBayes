@@ -47,7 +47,8 @@ Key theoretical and computational components of `TethysBayes` include:
   \mathbf{Q}_t$), and Errors-in-Variables (EIV) into differentiable log-joint evaluators.
 - **Unified Likelihood Ecosystem**: Support for parametric and hurdle distributions,
   including Gaussian, Poisson, Binomial, Bernoulli, Negative Binomial, Gamma,
-  Log-Normal, Student-$t$, Beta, Tweedie, Multinomial, Dirichlet, and Ordinal Probit.
+  Log-Normal, Student-$t$, Beta, Exponential, Laplace, Pareto, Multinomial,
+  Dirichlet, and Ordinal.
 - **Continuous Differential Geometry via Random Fourier Features**: Analytical derivation
   and computation of continuous seabed gradients ($\nabla z$), slopes, aspects,
   profile/planform curvatures, and Bessel circular Bathymetric Position Indices ($\text{BPI}_r$)
@@ -231,9 +232,8 @@ scaling factors ($s_{\text{bym2}}$), and constructs an unconstrained parameter v
 | **Log-Normal** | $y \in \mathbb{R}_{> 0}$ | Log | $\log(y_i) \sim \mathcal{N}(\eta_i, \sigma^2)$ | Log SD $\sigma > 0$ |
 | **Student-$t$** | $y \in \mathbb{R}$ | Identity | $y_i \sim t_\nu(\mu_i, \sigma)$ | Degrees of freedom $\nu > 2$ |
 | **Beta** | $y \in (0, 1)$ | Logit | $y_i \sim \operatorname{Beta}(\mu_i \phi, (1-\mu_i)\phi)$ | Precision $\phi > 0$ |
-| **Tweedie** | $y \in \mathbb{R}_{\ge 0}$ | Log | $y_i \sim \operatorname{Tweedie}(\mu_i, \phi, p), \, p \in (1, 2)$ | Power $p$, Disp $\phi$ |
-| **Multinomial (ALR)** | $\mathbf{y} \in \mathbb{Z}_{\ge 0}^K$ | ALR | $\boldsymbol{\pi} = \operatorname{alr}^{-1}(\boldsymbol{\eta}), \, \mathbf{y}_i \sim \operatorname{Multinomial}(N_i, \boldsymbol{\pi})$ | — |
-| **Ordinal Probit** | $y \in \{1, \dots, K\}$ | Probit | $P(y_i \le k) = \Phi(c_k - \eta_i)$ | Cutpoints $c_1 < \dots < c_{K-1}$ |
+| **Multinomial** | $\mathbf{y} \in \mathbb{Z}_{\ge 0}^K$ | Softmax | $\boldsymbol{\pi} = \operatorname{softmax}(\boldsymbol{\eta}), \, \mathbf{y}_i \sim \operatorname{Multinomial}(N_i, \boldsymbol{\pi})$ | — |
+| **Ordinal** | $y \in \{1, \dots, K\}$ | Logit / Probit / Student-$t$ | $P(y_i \le k) = F(c_k - \eta_i)$ | Cutpoints $c_1 < \dots < c_{K-1}$ |
 | **Two-Part Hurdle** | $y \in \mathbb{R}_{\ge 0}$ | Logit / Log | $y_i = 0$ with prob $1-p_i$; $y_i > 0 \sim \operatorname{Gamma}(\mu_i, \nu)$ | Hurdle $p_i \cdot \mu_i$ |
 
 ---
@@ -435,7 +435,7 @@ $$
 
 `TethysBayes` persists tabular model results, posterior samples, and pipeline
 provenance as named Parquet files in a Tethys lakehouse collection. The storage
-interface is provided by Tethys `GeoStorage`; tables are loaded as `DataFrame`
+interface is provided by the Tethys lakehouse (`TethysDataCatalog`); tables are loaded as `DataFrame`
 objects and filtered or analyzed in Julia rather than through an embedded SQL
 engine. This provides a portable columnar result format, though loading materializes
 the table in memory rather than executing out-of-core queries.
@@ -577,8 +577,8 @@ using TethysBayes, DataFrames
 
 # Load Scottish Lip Cancer dataset
 data_scot = TethysBayes_data(type="scottish_lip")
-df_lip = data_scot.primary.data
-W_lip  = data_scot.primary.au.W
+df_lip = data_scot.data
+W_lip  = data_scot.au.W
 
 # Fit BYM2 Scaled Spatial Poisson Model
 model_lip = @tbm(
@@ -589,8 +589,8 @@ model_lip = @tbm(
     df_lip, W=W_lip
 )
 
-chain_lip = sample(model_lip, NUTS(100, 0.65), 500)
-res_lip   = model_results_comprehensive(model_lip, chain_lip; au=data_scot.primary.au)
+chain_lip = sample(model_lip, NUTS(), 500)
+res_lip   = model_results_comprehensive(model_lip, chain_lip; au=data_scot.au)
 ```
 
 The BYM2 parameterization controls variance inflation across rural districts, estimating

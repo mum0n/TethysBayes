@@ -37,17 +37,11 @@ Version: v1.0.0
 # SPATIAL NETWORK RESHARDING & TRANSFER OPERATORS
 # ==============================================================================
 
-"""
-    compute_network_transfer_matrix(au_src::NamedTuple, au_dest::NamedTuple)
-
-Computes the spatial interpolation / resharding matrix \$P \\in \\mathbb{R}^{n_{\\text{dest}} \\times n_{\\text{src}}}\$
-between two areal unit spatial partitions.
-
-Uses polygon geometric area-overlap weighting via `LibGEOS.intersection` when polygons
-are available, with automated coordinate alignment, AABB envelope pre-filtering, and
-row-stochastic normalization. Falls back to k-nearest inverse-distance-weighted (IDW)
-centroid mapping if geometries are absent.
-"""
+# `compute_network_transfer_matrix` is provided by `Tethys.Partitioning`
+# (polygon area-overlap weighting with row-stochastic normalization, falling
+# back to k-nearest IDW centroid mapping when geometries are absent) and is
+# re-exported here for pipeline users. Importing the same binding as Tethys
+# avoids an ambiguous-name conflict when both packages are loaded.
 
 # ==============================================================================
 # DECLARATIVE PIPELINE ORCHESTRATOR ENGINE

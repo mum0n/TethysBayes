@@ -167,7 +167,7 @@ function get_updates(
         f_tilde_scaled = f_tilde_complex .* sqrt.(S_w)
 
         # Transform back to spatial domain using inverse FFT
-        latent_field_grid = real.(ifft(f_tilde_scaled)) .* ($(res^(n_dims/2)))
+        latent_field_grid = _ifft_real(f_tilde_scaled) .* ($(res^(n_dims/2)))
         
         # Interpolate the grid values to the original observation coordinates
         itp = linear_interpolation(Tuple(hyper.grid_ranges), latent_field_grid, extrapolation_bc=Interpolations.Flat())
@@ -334,4 +334,30 @@ function anisotropic_matern_spectral_density(freq_grids, sigma, length_scale, nu
     S_w = total_scaling .* (base_term .^ (-power_val))
     
     return S_w
+end
+
+"""
+    _ifft_real(x) -> AbstractMatrix
+
+Real part of the inverse FFT of `x`. Transforms are linear, so an array of
+`ForwardDiff.Dual` numbers is handled by applying the same FFT to the value and
+to every partial separately and recombining them; this keeps the SpectralGP
+latent field differentiable without requiring an FFT plan over dual element
+types.
+"""
+_ifft_real(x::AbstractMatrix) = real.(ifft(x))
+
+function _ifft_real(
+    x::AbstractMatrix{<:Complex{<:ForwardDiff.Dual{T, V, N}}}
+) where {T, V, N}
+    xv = map(z -> Complex(ForwardDiff.value(real(z)), ForwardDiff.value(imag(z))), x)
+    val = real.(ifft(xv))
+    parts = ntuple(N) do k
+        xp = map(z -> Complex(ForwardDiff.partials(real(z))[k],
+                              ForwardDiff.partials(imag(z))[k]), x)
+        real.(ifft(xp))
+    end
+    return map(CartesianIndices(val)) do i
+        ForwardDiff.Dual{T}(val[i], ForwardDiff.Partials(ntuple(k -> parts[k][i], N)))
+    end
 end

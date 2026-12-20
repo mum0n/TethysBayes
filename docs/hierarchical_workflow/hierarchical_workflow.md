@@ -27,7 +27,7 @@ csl: ../chicago-author-date.csl
 Ecological and environmental systems operate across multiple spatial and temporal scales.
 Rather than fitting all physical, oceanographic, community, and population processes inside
 a single monolithic joint likelihood, modular Bayesian computation structures inference across
-**Cut-Posterior Directed Acyclic Graph (DAG) Pipelines** [@Plummer_2015; @Jacob_2017;
+**Cut-Posterior Directed Acyclic Graph (DAG) Pipelines** [@Plummer_2015; @Jacob_et_al_2017;
 @Hooten_Hefley_2019].
 
 The **Bayesian Spatio-Temporal Models (`TethysBayes`)** package connects the following
@@ -117,7 +117,7 @@ $$
 #### Tempered Power Posterior Fractional Feedback ($\lambda \in (0, 1]$)
 
 To balance modular isolation against downstream information pooling, the strict cut-posterior
-can be relaxed via a **tempered power posterior** [@Plummer_2015; @Jacob_2017; @Bissiri_2016],
+can be relaxed via a **tempered power posterior** [@Plummer_2015; @Jacob_et_al_2017; @Bissiri_2016],
 enabled by setting `tier3_feedback_lambda > 0` in `PipelineOptions`. Let
 $\boldsymbol{\theta}_{\text{phys}}$ denote physical tier parameters and $\boldsymbol{\theta}_{\text{bio}}$
 denote biological tier parameters. The tempered joint posterior is:
@@ -872,7 +872,7 @@ df_critical_habitat = sort(
 - **Severing the Feedback Loop & The Likelihood Principle**: In modular Bayesian inference, the
   cut-posterior $p_{\text{cut}}(\boldsymbol{\theta}_1, \boldsymbol{\theta}_2 \mid \mathbf{Y}_1, \mathbf{Y}_2) = p(\boldsymbol{\theta}_1 \mid \mathbf{Y}_1) p(\boldsymbol{\theta}_2 \mid \mathbf{Y}_2, \boldsymbol{\theta}_1)$
   blocks backward information flow from $\mathbf{Y}_2$ to $\boldsymbol{\theta}_1$
-  [@Plummer_2015; @Jacob_2017]. While this prevents downstream biological misspecifications from
+  [@Plummer_2015; @Jacob_et_al_2017]. While this prevents downstream biological misspecifications from
   altering upstream physical models, it departs from full joint Bayesian conditioning. High-density
   catches along an unmapped submarine trench cannot refine the upstream bathymetric depth surface under
   a strict cut ($\lambda = 0$).

@@ -157,7 +157,7 @@ synthesizing these disparate data streams [@Wikle_2003; @Liu_et_al_2009]:
 ## The Modular Bayesian Cut-Posterior Paradigm
 
 To address this trade-off, spatial statistics uses **Modular Bayesian Inference
-(Cut-Posterior DAG Pipelines)** [@Plummer_2015; @Jacob_2017; @Liu_et_al_2009;
+(Cut-Posterior DAG Pipelines)** [@Plummer_2015; @Jacob_et_al_2017; @Liu_et_al_2009;
 @Hooten_Hefley_2019].
 
 Let $\mathbf{Y}_k$ denote the observed dataset for tier $k \in \{1, \dots, K\}$,
@@ -273,7 +273,7 @@ with persistence $\rho_t$ and $\mathbf{Q}_{\text{space}}$ is a scaled BYM2 preci
 
 ### Tempered Power Posterior Fractional Feedback ($\lambda \in [0, 1]$)
 When `tier3_feedback_lambda > 0`, the cut is relaxed via a tempered power posterior
-[@Plummer_2015; @Jacob_2017; @Bissiri_2016]:
+[@Plummer_2015; @Jacob_et_al_2017; @Bissiri_2016]:
 
 $$p_\lambda(\boldsymbol{\theta}_{\text{phys}}, \boldsymbol{\theta}_{\text{bio}} \mid \mathbf{Y}_{\text{phys}}, \mathbf{Y}_{\text{bio}}) \propto p(\boldsymbol{\theta}_{\text{phys}} \mid \mathbf{Y}_{\text{phys}}) \, p(\boldsymbol{\theta}_{\text{bio}} \mid \boldsymbol{\theta}_{\text{phys}}) \left[ p(\mathbf{Y}_{\text{bio}} \mid \boldsymbol{\theta}_{\text{bio}}, \boldsymbol{\theta}_{\text{phys}}) \right]^\lambda$$
 

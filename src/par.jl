@@ -394,7 +394,7 @@ function _compute_rr_for_family(
         end
     
     # Identity-link families (additive effects, not multiplicative)
-    elseif family_lower in ["gaussian", "studentt", "laplace"]
+    elseif family_lower in ["gaussian", "student_t", "laplace"]
         # `maxlog=1`: this is evaluated once per posterior draw, so without it a 4000-draw
         # chain emits 4000 identical warnings and buries every other message.
         @warn "Likelihood family '$family' uses identity link (additive effects). " *

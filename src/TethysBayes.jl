@@ -86,6 +86,7 @@ module TethysBayes
         lonlat_to_xy_km,
         xy_km_to_lonlat,
         reshard_spatial_field,
+        compute_network_transfer_matrix,
         summarize_sample_matrix,
         libgeos_lattice_adjacency_matrix,
         get_polygon_area,
@@ -358,6 +359,7 @@ module TethysBayes
         :TethysBayes_fourier_basis,
         :TethysBayes_tensor_product_wavelet_basis,
         :_evaluate_hyperbolic_kernel_matrix,
+        :_ifft_real,
     ]
     for _helper in _GENERATED_CODE_HELPERS
         isdefined(@__MODULE__, _helper) || error(

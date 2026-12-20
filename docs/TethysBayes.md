@@ -16,7 +16,7 @@ The **Bayesian Spatio-Temporal Modeling (`TethysBayes`)** framework provides a c
 - **Algebra of Model Components**:
   Model formulas support algebraic operators (`+`, `⊗`, `|>`, `∘`) to compose Kronecker space-time interactions, spatially-varying coefficients, and multi-fidelity hierarchies.
 - **Automatic Differentiability**:
-  Component constructors and latent transformations preserve type stability for automatic differentiation (`ForwardDiff`, `ReverseDiff`, `Zygote`), enabling gradient-based Hamiltonian Monte Carlo and NUTS sampling.
+  Component constructors and latent transformations preserve type stability for automatic differentiation (`ForwardDiff`, `ReverseDiff`, `Enzyme`), enabling gradient-based Hamiltonian Monte Carlo and NUTS sampling.
 - **Workflow Integration**:
   `TethysBayes` unifies the modeling sequence: continuous spatial discretization $\to$ topological graph extraction $\to$ prior predictive checking $\to$ adaptive block-sampling $\to$ posterior parameter reconstruction $\to$ lakehouse-backed DataFrame analysis $\to$ spatial block cross-validation $\to$ Bayesian DAG pipeline $\to$ cross-mesh resharding $\to$ hierarchical cut-posterior simulation $\to$ continuous field inference $\to$ visualization.
 
@@ -111,23 +111,28 @@ The left-hand side (LHS) `likelihood()` specifies the conditional observation di
 | :--- | :--- | :--- | :--- | :--- |
 | **Gaussian** | `:gaussian` | $\mu = \eta$ | $y \in \mathbb{R}$ | Residual standard deviation $\sigma_y \sim \operatorname{Exponential}(1.0)$. |
 | **Poisson** | `:poisson` | $\lambda = \exp(\eta)$ | $y \in \{0, 1, 2, \dots\}$ | Rate parameter $\lambda_i = \exp(\eta_i + \text{offset}_i)$. Equidispersed count processes. |
-| **Negative Binomial** | `:negbin` | $\mu = \exp(\eta)$ | $y \in \{0, 1, 2, \dots\}$ | Dispersion $r \sim \operatorname{Gamma}(2, 0.5)$, $\operatorname{Var}(y) = \mu + \mu^2/r$. Overdispersed counts. |
-| **Bernoulli** | `:bernoulli` | $p = \operatorname{logistic}(\eta)$ | $y \in \{0, 1\}$ | Binary classification and presence/absence. |
+| **Negative Binomial** | `:negbin` | $\mu = \exp(\eta)$ | $y \in \{0, 1, 2, \dots\}$ | Dispersion $r$, $\operatorname{Var}(y) = \mu + \mu^2/r$. Overdispersed counts. |
+| **Bernoulli** | `:bernoulli` | $p = \operatorname{logistic}(\eta)$ | $y \in \{0, 1\}$ | Binary classification and presence/absence (Binomial with one trial). |
 | **Binomial** | `:binomial` | $p = \operatorname{logistic}(\eta)$ | $y \in \{0, \dots, N_i\}$ | Aggregated binary trials given `trials=N`. |
-| **Beta** | `:beta` | $\mu = \operatorname{logistic}(\eta)$ | $y \in (0, 1)$ | Precision parameter $\kappa \sim \operatorname{Exponential}(1.0)$. Fractional proportions. |
+| **Beta** | `:beta` | $\mu = \operatorname{logistic}(\eta)$ | $y \in (0, 1)$ | Precision parameter $\kappa$. Fractional proportions. |
 | **Gamma** | `:gamma` | $\mu = \exp(\eta)$ | $y > 0$ | Shape $\alpha$, scale $\theta = \mu / \alpha$. Positive right-skewed measurements. |
-| **Log-Normal** | `:lognormal` | $\mu_{\log} = \eta$ | $y > 0$ | Scale $\sigma_{\log} \sim \operatorname{Exponential}(1.0)$. Multiplicative growth. |
-| **Student's T** | `:studentt` | $\mu = \eta$ | $y \in \mathbb{R}$ | Heavy-tailed regression with degrees of freedom $\nu$. |
+| **Log-Normal** | `:lognormal` | $\mu_{\log} = \eta - \sigma^2/2$ | $y > 0$ | Scale $\sigma_{\log}$. Multiplicative growth; the mean is $\exp(\eta)$. |
+| **Student's T** | `:student_t` | $\mu = \eta$ | $y \in \mathbb{R}$ | Heavy-tailed regression with degrees of freedom $\nu$ and scale $\sigma$. |
 | **Exponential** | `:exponential` | $\lambda = \exp(-\eta)$ | $y > 0$ | Memoryless survival time and event duration. |
-| **Weibull** | `:weibull` | $\lambda = \exp(\eta)$ | $y > 0$ | Non-constant hazard rates in survival analysis. |
-| **GEV** | `:gev` | $\mu = \eta$ | $y \in \mathbb{R}$ | Generalized Extreme Value for block maxima and extreme events. |
-| **Zero-Inflated Poisson** | `:zipoisson` | $\lambda = \exp(\eta)$ | $y \in \{0, 1, \dots\}$ | Count data with structural zero inflation $\pi$. |
-| **Zero-Inflated NegBin** | `:zinegbin` | $\mu = \exp(\eta)$ | $y \in \{0, 1, \dots\}$ | Overdispersed counts with structural zero inflation $\pi$. |
-| **Ordered Logistic** | `:ordered_logistic` | Cutpoints $c_k$ | $y \in \{1, \dots, K\}$ | Ordered rating categories and Likert scales. |
-| **Ordered Probit** | `:ordered_probit` | Normal CDF $\Phi(\cdot)$ | $y \in \{1, \dots, K\}$ | Latent Gaussian threshold crossing models. |
+| **Inverse Gaussian** | `:inverse_gaussian` | $\mu = \exp(\eta)$ | $y > 0$ | Shape $\lambda$; right-skewed positive measurements with variance $\mu^3/\lambda$. |
+| **Half-Normal** | `:half_normal` | $\mu = \eta$ (truncated) | $y \ge 0$ | Normal truncated at zero; scale $\sigma$. |
+| **Half-Student-t** | `:half_student_t` | $\mu = \eta$ (truncated) | $y \ge 0$ | Student-$t$ truncated at zero with degrees of freedom $\nu$ and scale $\sigma$. |
+| **Laplace** | `:laplace` | $\mu = \eta$ | $y \in \mathbb{R}$ | Double-exponential errors with scale $\sigma$; robust to outliers. |
+| **Pareto** | `:pareto` | $\operatorname{mean} = \exp(\eta)$ | $y \ge$ scale | Shape $\kappa$; heavy-tailed positive measurements. |
+| **Ordinal** | `:ordinal` | Cutpoints $c_k$ | $y \in \{1, \dots, K\}$ | Latent threshold model; latent distribution `:logistic` (default), `:normal` (probit), or `:student_t`; optional non-proportional effects. |
 | **Categorical** | `:categorical` | Softmax $\eta_k$ | $y \in \{1, \dots, K\}$ | Unordered discrete choice modeling with reference category $\eta_1 \equiv 0$. |
 | **Multinomial** | `:multinomial` | Softmax $\eta_k$ | Count Vector | Compositional counts across competing classes. |
-| **Dirichlet** | `:dirichlet` | Softmax $\eta_k$ | Simplex $\Delta^{K-1}$ | Continuous compositional proportions summing to 1. |
+| **Dirichlet-Multinomial** | `:dirichlet_multinomial` | Softmax $\eta_k$ | Count Vector | Overdispersed compositional counts with concentration $\alpha_0$. |
+| **Dirichlet** | `:dirichlet` | Softmax $\eta_k$ | Simplex $\Delta^{K-1}$ | Continuous compositional proportions summing to 1; concentration $\phi \cdot \operatorname{softmax}(\eta)$. |
+| **Multivariate Normal** | `:mvnormal` (alias `:multivariate_normal`) | $\mu = \eta$ | $y \in \mathbb{R}^K$ | Covariance from `sig`, an LKJ correlation Cholesky, or an explicit `cov`. |
+| **Inverse-Wishart** | `:inverse_wishart` | — | Covariance matrix | Covariance-matrix outcomes only; rejected in the univariate framework. |
+
+Zero inflation (`zero_inflated=true`), hurdle specifications, censoring (`censor_lower` / `censor_upper`), volatility, and observation weights are modifiers applied on top of any family, not separate families.
 
 ---
 
@@ -234,7 +239,7 @@ Designed for aggregated regional data defined on an adjacency matrix $W$:
 
 | Model (`model=...`) | Mathematical Summary | Key Assumptions & Utility |
 | :--- | :--- | :--- |
-| **`:bym2`** | $\phi_s = \sigma (\sqrt{1-\rho} v_s + \sqrt{\rho / s_{\text{scale}}} u_s)$ | **Disease Mapping**: Decomposes spatial variance into structured ICAR clustering and IID noise with mixing parameter $\rho \in [0, 1]$ and spectral scaling $s_{\text{scale}}$. |
+| **`:bym2`** | $\phi_s = \sigma (\sqrt{\rho}\,\tilde v_s + \sqrt{1-\rho}\, \epsilon_s)$ | **Disease Mapping**: Mixes the scaled ICAR field $\tilde v_s$ (structured, scaled by $s_{\text{scale}}$) with IID noise $\epsilon_s$ via $\rho = \operatorname{logistic}(\rho_{\text{unconstrained}}) \in [0, 1]$; $\sigma$ is the marginal scale. |
 | **`:icar` / `:besag`** | $u \sim \mathcal{N}(0, (\tau Q)^{-1}), \; Q = \operatorname{diag}(W\mathbf{1}) - W$ | **Intrinsic CAR**: Local neighbor smoothing. Enforces sum-to-zero constraint $\sum u_i = 0$ for identifiability. |
 | **`:leroux`** | $Q = (1 - \rho)I + \rho Q_{\text{ICAR}}$ | **Proper CAR**: Full-rank precision matrix for all $\rho \in [0, 1)$. Avoids boundary singularities. |
 | **`:sar`** | $\phi = (I - \rho W_{\text{std}})^{-1} \epsilon$ | **Simultaneous Autoregressive**: Models spatial lag spillover feedback in spatial econometrics. |
@@ -380,9 +385,13 @@ Penalized Complexity (PC) priors (Simpson et al., 2017) provide an information-t
 
 - **Autoregressive and Spatial Correlation ($\rho \in [0, 1)$ or $(-1, 1)$)**:
   - *Base Model*: $\rho = 0$ (independent innovations).
-  - *Transform*: $\theta = -\log(1 - \rho) \sim \operatorname{Exponential}(\lambda)$.
-  - *Constraint*: $P(\rho > U) = \alpha \implies \lambda = \frac{\log(\alpha)}{\log(1 - U)}$.
-  - *Example*: `random(year, model=ar1, rho=(0.5, 0.05))` sets $P(\rho > 0.5) = 0.05 \implies \lambda = \log(0.05)/\log(0.5) \approx 4.322$.
+  - *Implementation*: the returned `Exponential(λ)` prior is placed on the
+    unconstrained $\operatorname{logit}(\rho)$ scale, not directly on $\rho$.
+  - *Calibration*: $P(\rho > U) = \alpha \implies \lambda = \frac{\log(\alpha)}{\log(1 - U)}$,
+    the PC value for the distance $d = -\log(1-\rho) \sim \operatorname{Exponential}(\lambda)$;
+    because the prior acts on $\operatorname{logit}(\rho)$ rather than on $d$, the
+    tail probability $P(\rho > U) = \alpha$ is approximate.
+  - *Example*: `random(year, model=ar1, rho=(0.5, 0.05))` sets $P(\rho > 0.5) \approx 0.05 \implies \lambda = \log(0.05)/\log(0.5) \approx 4.322$.
 
 - **Gaussian Process and Spline Lengthscale ($\ell$)**:
   - *Base Model*: $\ell = \infty$ (constant function).
@@ -536,7 +545,7 @@ In high-dimensional spatial and spatiotemporal Bayesian models, default unconstr
   $$
 
   $$
-  N_{\text{adapt}}^{\text{dense}}(D) = \operatorname{clamp}\left(150 + 4 D, \; 150, \; 1500\right)
+  N_{\text{adapt}}^{\text{dense}}(D) = \operatorname{clamp}\left(150 + 4 D, \; 100, \; 1000\right)
   $$
 
   When the spectral condition number satisfies $\kappa > 1000$, a $1.3\times$ multiplier is applied to accommodate slow modes. When total $N_{\text{samples}}$ is specified, adaptation is bounded by $\min(N_{\text{adapt}}, \lceil 0.5 \cdot N_{\text{samples}} \rceil)$.

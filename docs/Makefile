@@ -7,8 +7,8 @@ PDFENGINE?=lualatex
 TEMPLATE?=my_template.tex
 
 # warning: file, dir, and year variables names can include terminal or starting spaces so strip them  ..
-$FN=(strip $(FN))
-$WK=(strip $(WK))
+override FN := $(strip $(FN))
+override WK := $(strip $(WK))
 
 
 # export TEXINPUTS=.:media//:
@@ -30,9 +30,9 @@ ifeq (run, $(firstword $(MAKECMDGOALS)))
 endif
  
 # declare non-file targets:
-.PHONY: dummy run all install clean cleanall distclean TAGS info check watch
+.PHONY: dummy run all install clean cleanall distclean TAGS info check watch git
 
-.ONESHELL: copy # Applies to every target in the file!  .. to permit changing directory
+.ONESHELL: # Applies to every target in the file!  .. to permit changing directory
  
 test:
 	@echo "$(PD)" 
@@ -94,7 +94,6 @@ pdf : preparefiles
 	--to=latex --template=$(TEMPLATE) \
 	--output=$(FNM).pdf \
 	--pdf-engine=$(PDFENGINE)
-	pdflatex $(FNM).tex
 	ls $(WKY)/$(FNM).*
 	
 	
@@ -102,7 +101,7 @@ html : preparefiles
 	cd $(WKY)
 	pandoc $(FN) \
 	--from=markdown+tex_math_single_backslash+tex_math_dollars \
-	--to=html5 \ 
+	--to=html5 \
 	--output=$(FNM).html \
 #	--mathjax \
 	--embed-resources --standalone
@@ -140,12 +139,8 @@ odt : preparefiles
   
 git:
 	git commit -m"update"
-	git checkout master
-	git merge develop
+	git pull --rebase
 	git push
-	git pull
-	git checkout develop
-	git merge master
 	git status
 	
 
