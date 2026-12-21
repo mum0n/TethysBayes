@@ -97,9 +97,9 @@ module TethysBayes
         STANDARD_SPATIAL_COORDINATE_PAIRS,
         STANDARD_TEMPORAL_CANDIDATES
 
-    # Unified visualization and mapping engine
-    using TethysPlots
-    @reexport using TethysPlots
+    # Unified visualization and mapping engine (consolidated into Tethys)
+    using Tethys: TethysPlots
+    @reexport using Tethys
 
     # Export thin wrappers for essential symbols from demoted packages.
     export LatLon, Mercator, Cartesian

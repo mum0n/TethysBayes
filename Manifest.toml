@@ -2,7 +2,7 @@
 
 julia_version = "1.13.4"
 manifest_format = "2.1"
-project_hash = "0f5686d33884834c7736836ca32a1f1936fc74cf"
+project_hash = "4fcc643a6935928b4880271cde23e30cbe9ff3bf"
 
 [[deps.ADTypes]]
 deps = ["PrecompileTools"]
@@ -4296,19 +4296,21 @@ uuid = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 version = "1.11.0"
 
 [[deps.Tethys]]
-deps = ["Arrow", "Base64", "CFTime", "Clustering", "CodecZlib", "CoordRefSystems", "DataFrames", "Dates", "DelaunayTriangulation", "Downloads", "GeoInterface", "GeoParquet", "Graphs", "HTTP", "Interpolations", "JSON", "LibGEOS", "LinearAlgebra", "NCDatasets", "NearestNeighbors", "Parquet2", "Random", "Reexport", "SHA", "SparseArrays", "StaticArrays", "Statistics", "StatsBase", "TOML", "UUIDs", "Unitful", "Zarr", "ZipFile"]
+deps = ["Arrow", "Base64", "CFTime", "Clustering", "CodecZlib", "ColorSchemes", "CoordRefSystems", "DataFrames", "Dates", "DelaunayTriangulation", "Downloads", "FFTW", "GeoInterface", "GeoParquet", "Graphs", "HTTP", "Interpolations", "JSON", "LibGEOS", "LinearAlgebra", "NCDatasets", "NearestNeighbors", "Parquet2", "Plots", "Printf", "Random", "Reexport", "SHA", "SparseArrays", "SpecialFunctions", "StaticArrays", "Statistics", "StatsBase", "TOML", "UUIDs", "Unitful", "Zarr", "ZipFile"]
 path = "../Tethys"
 uuid = "013929ef-fbce-4b30-8473-b78df773f4d1"
 version = "0.1.0"
 
     [deps.Tethys.extensions]
+    TethysPlotsMakieExt = "Makie"
     TethysShapefileExt = "Shapefile"
 
     [deps.Tethys.weakdeps]
+    Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
     Shapefile = "8e980c4a-a4fe-5da2-b3a7-4b4b0353a2f4"
 
 [[deps.TethysBayes]]
-deps = ["ADTypes", "AbstractGPs", "AbstractMCMC", "AbstractPPL", "AdvancedVI", "Bijectors", "BlackBoxOptim", "CSV", "CategoricalArrays", "Clustering", "CoordRefSystems", "DataFrames", "Dates", "DelaunayTriangulation", "DifferentialEquations", "DimensionalData", "Distances", "Distributions", "DrWatson", "DynamicPPL", "Enzyme", "FFTW", "FillArrays", "FiniteDiff", "FlexiChains", "ForwardDiff", "GLM", "Graphs", "HypothesisTests", "Interpolations", "JLD2", "KernelAbstractions", "KernelFunctions", "LibGEOS", "LinearAlgebra", "LogExpFunctions", "NLopt", "NNlib", "NamedArrays", "NearestNeighbors", "Optim", "Optimisers", "OptimizationNLopt", "OrderedCollections", "PDMats", "PRIMA", "PackageCompiler", "PosteriorStats", "PrecompileTools", "Printf", "Random", "Reexport", "ReverseDiff", "Revise", "SHA", "SparseArrays", "SpecialFunctions", "StaticArrays", "Statistics", "StatsBase", "StatsModels", "Tethys", "TethysPlots", "Turing", "Unitful", "Wavelets", "WaveletsExt", "Zygote"]
+deps = ["ADTypes", "AbstractGPs", "AbstractMCMC", "AbstractPPL", "AdvancedVI", "Bijectors", "BlackBoxOptim", "CSV", "CategoricalArrays", "Clustering", "CoordRefSystems", "DataFrames", "Dates", "DelaunayTriangulation", "DifferentialEquations", "DimensionalData", "Distances", "Distributions", "DrWatson", "DynamicPPL", "Enzyme", "FFTW", "FillArrays", "FiniteDiff", "FlexiChains", "ForwardDiff", "GLM", "Graphs", "HypothesisTests", "Interpolations", "JLD2", "KernelAbstractions", "KernelFunctions", "LibGEOS", "LinearAlgebra", "LogExpFunctions", "NLopt", "NNlib", "NamedArrays", "NearestNeighbors", "Optim", "Optimisers", "OptimizationNLopt", "OrderedCollections", "PDMats", "PRIMA", "PackageCompiler", "PosteriorStats", "PrecompileTools", "Printf", "Random", "Reexport", "ReverseDiff", "Revise", "SHA", "SparseArrays", "SpecialFunctions", "StaticArrays", "Statistics", "StatsBase", "StatsModels", "Tethys", "Turing", "Unitful", "Wavelets", "WaveletsExt", "Zygote"]
 path = "."
 uuid = "02a0c592-356f-49f5-85ec-5dc2069dd24c"
 version = "1.0.0"
@@ -4320,24 +4322,6 @@ version = "1.0.0"
     ColorSchemes = "35d6a980-a343-548e-a6ea-1d62b119f2f4"
     Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
     StatsPlots = "f3b207a7-027a-5e70-b257-86293d7955fd"
-
-[[deps.TethysClimateData]]
-deps = ["Base64", "CodecZlib", "DataFrames", "Dates", "Downloads", "GeoInterface", "GeoParquet", "HTTP", "Interpolations", "JSON", "LinearAlgebra", "NCDatasets", "Random", "Reexport", "SHA", "Statistics", "TOML", "Tethys", "UUIDs", "ZipFile"]
-path = "../TethysClimateData"
-uuid = "a993483b-f8d7-4576-8f61-6c9fba4c3b74"
-version = "0.1.0"
-
-[[deps.TethysPlots]]
-deps = ["ColorSchemes", "CoordRefSystems", "DataFrames", "Dates", "Graphs", "LinearAlgebra", "Plots", "Printf", "SparseArrays", "Statistics", "StatsBase", "Tethys", "TethysClimateData", "Unitful"]
-path = "../TethysPlots"
-uuid = "0e2c882d-e859-4e84-bf15-b0abe2d12c71"
-version = "0.1.0"
-
-    [deps.TethysPlots.extensions]
-    TethysPlotsMakieExt = "Makie"
-
-    [deps.TethysPlots.weakdeps]
-    Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
 
 [[deps.ThreadingUtilities]]
 deps = ["ManualMemory"]

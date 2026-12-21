@@ -9,9 +9,9 @@ by TethysPlots.
 Version: v1.1.0
 """
 
-using TethysPlots: poly_xy, centroids_xy, extract_polygons, extract_centroids,
-                   build_spatial_domain_grid, reconstruct_spatial_surface,
-                   extract_graph_edges_and_degrees
+using Tethys: poly_xy, centroids_xy, extract_polygons, extract_centroids,
+              build_spatial_domain_grid, reconstruct_spatial_surface,
+              extract_graph_edges_and_degrees
 
 
 """
